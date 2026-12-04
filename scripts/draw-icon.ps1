@@ -1,9 +1,9 @@
 # Draws the plugin icon: the ForgeBingo blood drop in front of two crossed swords,
-# as 16x16 pixel art, then saves it at whole-number scales (no blurring).
+# as 15x15 pixel art (an odd size, so the 7-wide drop sits exactly on the centre line), then saves it at whole-number scales (no blurring).
 #   powershell -File scripts/draw-icon.ps1
 Add-Type -AssemblyName System.Drawing
 
-$N = 16
+$N = 15
 $grid = New-Object 'char[,]' $N, $N
 for ($y = 0; $y -lt $N; $y++) { for ($x = 0; $x -lt $N; $x++) { $grid[$x, $y] = '.' } }
 
@@ -12,14 +12,14 @@ function Set-Px($x, $y, $c) { if ($x -ge 0 -and $y -ge 0 -and $x -lt $N -and $y 
 # Two swords, blades up: one from the top-left corner down to its hilt at the
 # bottom-right, the other mirrored.
 foreach ($mirror in @($false, $true)) {
-  function X($v) { if ($mirror) { return 15 - $v } else { return $v } }
-  for ($i = 1; $i -le 10; $i++) {
+  function X($v) { if ($mirror) { return 14 - $v } else { return $v } }
+  for ($i = 1; $i -le 9; $i++) {
     Set-Px (X $i) $i 'S'                         # blade edge, light
     if ($i -gt 1) { Set-Px (X ($i - 1)) $i 'Z' }  # blade back, shaded
   }
-  Set-Px (X 12) 10 'G'; Set-Px (X 11) 11 'Y'; Set-Px (X 10) 12 'G'   # cross guard
-  Set-Px (X 12) 12 'B'; Set-Px (X 13) 13 'B'                          # grip
-  Set-Px (X 14) 14 'G'                                                # pommel
+  Set-Px (X 11) 9 'G'; Set-Px (X 10) 10 'Y'; Set-Px (X 9) 11 'G'    # cross guard
+  Set-Px (X 11) 11 'B'; Set-Px (X 12) 12 'B'                          # grip
+  Set-Px (X 13) 13 'G'                                                # pommel
 }
 
 # The ForgeBingo blood drop, exactly as in apps/web/public/brand/logo/blood-drop.svg.
@@ -36,7 +36,7 @@ $drop = @(
   '.KDDDK.',
   '..KKK..'
 )
-$ox = 4; $oy = 3
+$ox = 4; $oy = 2
 for ($r = 0; $r -lt $drop.Count; $r++) {
   for ($c = 0; $c -lt 7; $c++) {
     $ch = $drop[$r][$c]
@@ -79,7 +79,7 @@ function Save-Icon($scale, $path) {
 }
 
 $root = Split-Path $PSScriptRoot
-Save-Icon 1 (Join-Path $root 'src\main\resources\com\forgebingo\raidfinder\icon.png')   # sidebar button
-Save-Icon 3 (Join-Path $root 'icon.png')                                                 # Plugin Hub listing (48x48)
+Save-Icon 1 (Join-Path $root 'src\main\resources\com\forgebingo\raidfinder\icon.png')   # sidebar button (15x15)
+Save-Icon 3 (Join-Path $root 'icon.png')                                                 # Plugin Hub listing (45x45)
 Save-Icon 12 (Join-Path $root 'build\shots\icon-preview.png')                            # for looking at
 'icon drawn'
