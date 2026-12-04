@@ -1,4 +1,4 @@
-# Draws the plugin icon: the ForgeBingo blood drop in front of two crossed swords,
+# Draws the plugin icon: the ForgeBingo blood drop in front of a twisted bow and Tumeken's shadow,
 # as 15x15 pixel art (an odd size, so the 7-wide drop sits exactly on the centre line), then saves it at whole-number scales (no blurring).
 #   powershell -File scripts/draw-icon.ps1
 Add-Type -AssemblyName System.Drawing
@@ -9,18 +9,25 @@ for ($y = 0; $y -lt $N; $y++) { for ($x = 0; $x -lt $N; $x++) { $grid[$x, $y] = 
 
 function Set-Px($x, $y, $c) { if ($x -ge 0 -and $y -ge 0 -and $x -lt $N -and $y -lt $N) { $grid[$x, $y] = $c } }
 
-# Two swords, blades up: one from the top-left corner down to its hilt at the
-# bottom-right, the other mirrored.
-foreach ($mirror in @($false, $true)) {
-  function X($v) { if ($mirror) { return 14 - $v } else { return $v } }
-  for ($i = 1; $i -le 9; $i++) {
-    Set-Px (X $i) $i 'S'                         # blade edge, light
-    if ($i -gt 1) { Set-Px (X ($i - 1)) $i 'Z' }  # blade back, shaded
-  }
-  Set-Px (X 11) 9 'G'; Set-Px (X 10) 10 'Y'; Set-Px (X 9) 11 'G'    # cross guard
-  Set-Px (X 11) 11 'B'; Set-Px (X 12) 12 'B'                          # grip
-  Set-Px (X 13) 13 'G'                                                # pommel
+# Behind the drop, crossed like a crest: a twisted bow from the top-left to the
+# bottom-right, and Tumeken's shadow from the top-right to the bottom-left.
+# Drawn from scratch in the game's spirit, not copied from its sprites.
+# Twisted bow: pale-green limb with a dark edge, curled tips, and a string.
+for ($i = 1; $i -le 13; $i++) {
+  Set-Px $i $i 'T'
+  Set-Px ($i + 1) $i 'U'
 }
+Set-Px 0 1 'T'; Set-Px 1 0 'U'      # top tip curls back
+Set-Px 14 13 'T'; Set-Px 13 14 'U'  # bottom tip curls back
+for ($i = 3; $i -le 13; $i++) { Set-Px ($i - 2) $i 'W' }   # bow string
+# Tumeken's shadow: dark staff, gold head with a cyan gem at the top-right.
+for ($i = 3; $i -le 13; $i++) {
+  Set-Px (14 - $i) $i 'P'
+  Set-Px (15 - $i) $i 'Q'
+}
+Set-Px 12 0 'G'; Set-Px 11 1 'G'; Set-Px 13 1 'G'; Set-Px 12 2 'G'; Set-Px 14 2 'G'; Set-Px 13 3 'G'
+Set-Px 12 1 'C'; Set-Px 13 2 'C'
+Set-Px 1 13 'Y'; Set-Px 0 14 'Y'    # gold foot
 
 # The ForgeBingo blood drop, exactly as in apps/web/public/brand/logo/blood-drop.svg.
 $drop = @(
@@ -44,7 +51,7 @@ for ($r = 0; $r -lt $drop.Count; $r++) {
   }
 }
 
-# A black outline around the swords, so they read on the dark sidebar.
+# A black outline around the bow and staff, so they read on the dark sidebar.
 $outline = @()
 for ($y = 0; $y -lt $N; $y++) {
   for ($x = 0; $x -lt $N; $x++) {
@@ -59,7 +66,8 @@ foreach ($p in $outline) { $grid[$p[0], $p[1]] = 'K' }
 
 $colors = @{
   'K' = '#000000'; 'R' = '#be2633'; 'L' = '#e15644'; 'H' = '#efa686'; 'D' = '#752847'
-  'S' = '#e4e8ec'; 'Z' = '#8a939c'; 'G' = '#e0a83a'; 'Y' = '#9a6414'; 'B' = '#6b3e1f'
+  'T' = '#b9c98a'; 'U' = '#5a6b34'; 'W' = '#d8d2b8'; 'P' = '#4a3560'; 'Q' = '#221a2c'
+  'G' = '#e0a83a'; 'Y' = '#9a6414'; 'C' = '#5fe6ff'
 }
 
 function Save-Icon($scale, $path) {
