@@ -66,6 +66,15 @@ public class AlertsTest
 	}
 
 	@Test
+	public void namesWithTheGamesSpacesMatchPlainOnes()
+	{
+		final com.forgebingo.raidfinder.board.BoardState s = new com.forgebingo.raidfinder.board.BoardState();
+		s.hidden.add("big bob");
+		assertTrue(s.isHidden("Big Bob"));
+		assertEquals("Big Bob", com.forgebingo.raidfinder.board.BoardState.plain("Big Bob"));
+	}
+
+	@Test
 	public void raidStatsAddUpModesAndPickTheTeamSize()
 	{
 		final Map<String, Integer> kc = new HashMap<>();

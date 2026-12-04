@@ -235,7 +235,7 @@ public class PartyView extends JPanel
 		final String name = player.getUsername();
 		if (listing != null && name != null)
 		{
-			final boolean leader = name.equalsIgnoreCase(listing.leader);
+			final boolean leader = com.forgebingo.raidfinder.board.BoardState.plain(name).equalsIgnoreCase(listing.leader);
 			final String role = leader ? null : s.roleOf(name);
 			if (leader || role != null)
 			{

@@ -20,7 +20,7 @@ public final class RaidStatKeys
 	static
 	{
 		NAMES.put("COX", new String[]{"chambers of xeric", "chambers of xeric challenge mode"});
-		NAMES.put("TOB", new String[]{"theatre of blood", "theatre of blood hard mode", "theatre of blood entry mode"});
+		NAMES.put("TOB", new String[]{"theatre of blood", "theatre of blood hard mode", "theatre of blood entry mode", "theatre of blood story mode"});
 		NAMES.put("TOA", new String[]{"tombs of amascut", "tombs of amascut expert mode", "tombs of amascut entry mode"});
 		NAMES.put("TFA", new String[]{"fractured archive"});
 	}

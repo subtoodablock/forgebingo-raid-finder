@@ -81,6 +81,7 @@ public class BoardController
 
 	static final String KEY_ALERTS = "alerts";
 	static final String KEY_FILTERS = "filters";
+	static final String KEY_JOINED = "joinedParty";
 	public static final int MAX_PRESETS = 20;
 
 	public BoardController(BoardApi api, GameBridge game, Executor ui)
@@ -336,12 +337,16 @@ public class BoardController
 				if ("kicked".equals(a.status) && !"kicked".equals(was))
 				{
 					// Leave if this is the party we are in, whether we joined it this session or before a restart.
-					final String theirs = before == null ? null : before.passphrase;
+					final String theirs = before != null && before.passphrase != null ? before.passphrase : joinedPassphrase(a.listingId);
 					if (state.joined.remove(a.listingId) || (theirs != null && theirs.equals(current)))
 					{
 						game.leaveParty();
 					}
-					notify("notifyAccepted", who + " removed you from their raid party.");
+					// After a restart every old removal comes back once: only tell the player about new ones.
+					if (before != null)
+					{
+						notify("notifyAccepted", who + " removed you from their raid party.");
+					}
 				}
 				if ("joined".equals(a.status) && a.passphrase != null && a.passphrase.equals(current))
 				{
@@ -399,8 +404,11 @@ public class BoardController
 			{
 				if (e.contains("closed"))
 				{
+					// The server let it go (the PC slept, say): nothing to put back up later.
 					state.myListing = null;
 					state.applicants.clear();
+					game.save(KEY_LAST_LISTING, "");
+					fullTold = false;
 				}
 				say(e);
 			}));
@@ -409,16 +417,24 @@ public class BoardController
 
 	public void post(Post post)
 	{
+		// One listing at a time: ignore a second press while the first is on its way.
+		if (posting || state.myListing != null)
+		{
+			return;
+		}
+		posting = true;
 		game.snapshot(s ->
 		{
 			if (!s.loggedIn)
 			{
+				ui.execute(() -> posting = false);
 				sayLater("Log in to the game before posting.");
 				return;
 			}
 			final String passphrase = game.ensureParty();
 			if (passphrase == null || passphrase.isEmpty())
 			{
+				ui.execute(() -> posting = false);
 				sayLater("Could not start a party. Try again.");
 				return;
 			}
@@ -428,7 +444,6 @@ public class BoardController
 			}
 			final JsonObject body = api.gson().toJsonTree(post).getAsJsonObject();
 			body.addProperty("action", "create");
-			ui.execute(() -> posting = true);
 			body.addProperty("leader", s.name);
 			body.add("gear", api.gson().toJsonTree(s.gear));
 			body.addProperty("passphrase", passphrase);
@@ -513,6 +528,11 @@ public class BoardController
 			}
 			api.call(body, ApplicationReply.class, r -> ui.execute(() ->
 			{
+				if (r.application == null)
+				{
+					say("The board did not answer properly. Try again.");
+					return;
+				}
 				r.application.listing = listing;
 				state.myApplications.put(listing.id, r.application);
 				state.message = "";
@@ -596,7 +616,7 @@ public class BoardController
 		{
 			return;
 		}
-		state.hidden.add(name.toLowerCase());
+		state.hidden.add(BoardState.plain(name).toLowerCase());
 		game.save(KEY_HIDDEN, String.join(",", new java.util.TreeSet<>(state.hidden)));
 		for (Application a : new java.util.ArrayList<>(state.applicants))
 		{
@@ -627,7 +647,7 @@ public class BoardController
 			{
 				if (!n.trim().isEmpty())
 				{
-					next.add(n.trim().toLowerCase());
+					next.add(BoardState.plain(n).toLowerCase());
 				}
 			}
 		}
@@ -1011,6 +1031,8 @@ public class BoardController
 			return;
 		}
 		game.joinParty(a.passphrase);
+		// Kept on disk, so a removal that happens while RuneLite is closed still leaves this party.
+		game.save(KEY_JOINED, listing.id + "|" + a.passphrase);
 		state.joined.add(listing.id);
 		a.status = "joined";
 		final JsonObject body = api.action("joined");
@@ -1108,6 +1130,14 @@ public class BoardController
 			body.addProperty("listingId", mine.id);
 			api.call(body, JsonObject.class, x -> { }, x -> { });
 		}
+	}
+
+	/** The passphrase of the board party last joined, if it was this listing's; else null. */
+	private String joinedPassphrase(String listingId)
+	{
+		final String saved = game.load(KEY_JOINED);
+		final int bar = saved == null ? -1 : saved.indexOf('|');
+		return bar > 0 && saved.substring(0, bar).equals(listingId) ? saved.substring(bar + 1) : null;
 	}
 
 	/** A notification, unless the player turned that kind off in the settings. */

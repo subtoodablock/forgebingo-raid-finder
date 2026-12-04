@@ -970,6 +970,12 @@ public class BoardPanel extends JPanel
 		final Post post = new Post();
 		post.raid = RAID_IDS[formRaid];
 		post.mode = modes.isEmpty() ? "" : modes.get(Math.min(formMode, modes.size() - 1));
+		if (formRaid == TOA)
+		{
+			// Tombs: the mode follows from the raid level, as the form shows it.
+			final int level = formRaidLevel();
+			post.mode = level >= 300 ? "Expert" : level >= 150 ? "Normal" : "Entry";
+		}
 		post.size = formSize;
 		post.world = formWorld;
 		post.tags = new ArrayList<>(fittingTags());
@@ -1716,9 +1722,10 @@ public class BoardPanel extends JPanel
 			this.verdict = missing ? Rs.RED : any ? Rs.GREEN : null;
 			final Application mine = s.myApplications.get(l.id);
 			final String status = mine == null ? null : mine.status;
-			this.color = "accepted".equals(status) ? Rs.GREEN : "pending".equals(status) ? Rs.YELLOW
+			final boolean in = "accepted".equals(status) || "joined".equals(status);
+			this.color = in ? Rs.GREEN : "pending".equals(status) ? Rs.YELLOW
 				: "declined".equals(status) ? Rs.RED : l.members >= l.size ? Rs.GREY : Rs.ORANGE;
-			setToolTipText(("accepted".equals(status) ? "You have been accepted. " : "pending".equals(status) ? "You have applied. "
+			setToolTipText(("joined".equals(status) ? "You are in this party. " : "accepted".equals(status) ? "You have been accepted. " : "pending".equals(status) ? "You have applied. "
 				: "declined".equals(status) ? "Declined. " : l.members >= l.size ? "Full. " : "")
 				+ (verdict == Rs.GREEN ? "You meet the requirements. " : verdict == Rs.RED ? "You are missing a requirement. " : "")
 				+ "Click to view this party.");

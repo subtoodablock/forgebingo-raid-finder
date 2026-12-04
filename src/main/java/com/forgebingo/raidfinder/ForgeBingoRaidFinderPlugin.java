@@ -546,7 +546,8 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 				&& client.getLocalPlayer().getName() != null;
 			if (s.loggedIn)
 			{
-				s.name = client.getLocalPlayer().getName();
+				// The game can put non-breaking spaces in names; the board and the hiscores want plain ones.
+			s.name = Text.sanitize(client.getLocalPlayer().getName());
 				s.world = client.getWorld();
 				s.gear = new Gear(ids(client.getItemContainer(InventoryID.WORN), 14), ids(client.getItemContainer(InventoryID.INV), 28));
 				s.gear.bank = bankItems();
@@ -795,11 +796,16 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 			: PING_COLORS[(int) Math.floorMod(memberId, (long) PING_COLORS.length)]);
 	}
 
-	/** Chambers of Xeric: the raid has started once the game says so. */
+	/**
+	 * Chambers of Xeric: the raid has started once the game says so. Only the game's own
+	 * line counts, never a player typing the same words in chat.
+	 */
 	@Subscribe
 	public void onChatMessage(ChatMessage event)
 	{
-		if (COX_START.equals(Text.removeTags(event.getMessage())))
+		final net.runelite.api.ChatMessageType type = event.getType();
+		if ((type == net.runelite.api.ChatMessageType.FRIENDSCHATNOTIFICATION || type == net.runelite.api.ChatMessageType.GAMEMESSAGE)
+			&& COX_START.equals(Text.removeTags(event.getMessage())))
 		{
 			board.raidStarted("COX");
 		}

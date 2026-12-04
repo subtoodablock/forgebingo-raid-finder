@@ -104,8 +104,9 @@ public class BoardState
 	}
 
 	/** The role a party member took, or null. */
-	public String roleOf(String name)
+	public String roleOf(String raw)
 	{
+		final String name = plain(raw);
 		if (name == null)
 		{
 			return null;
@@ -137,7 +138,13 @@ public class BoardState
 
 	public boolean isHidden(String name)
 	{
-		return name != null && hidden.contains(name.toLowerCase());
+		return name != null && hidden.contains(plain(name).toLowerCase());
+	}
+
+	/** A name as the board keeps it: the game's non-breaking spaces made plain. */
+	public static String plain(String name)
+	{
+		return name == null ? null : name.replace(' ', ' ').trim();
 	}
 
 	public int myKc(String raid)
