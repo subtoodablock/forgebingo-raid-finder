@@ -84,13 +84,13 @@ const raidLevel = (ids) => INVOCATIONS.filter((i) => ids.includes(i.id)).reduce(
 const toaMode = (level) => (level >= 300 ? 'Expert' : level >= 150 ? 'Normal' : 'Entry');
 
 // Gear comes in levels: a requirement is met by that level or any level above it
-// (a party asking for Bandos takes Torva; one asking for Eye of Ayak takes Shadow).
+// (a party asking for Bandos takes Oathplate or Torva, not Blood moon; one asking for Eye of Ayak takes Shadow).
 // Each level lists its pieces; a piece is met by any one of its item ids (ornament,
 // degraded and uncharged versions count; broken ones do not).
 const LADDERS = [
   { group: 'Melee armour', levels: [
-    { id: 'bandos', label: 'Bandos', pieces: [[11832, 26718], [11834, 26719]] },
     { id: 'bloodmoon', label: 'Blood moon', pieces: [[29028, 29047], [29022, 29043], [29025, 29045]] },
+    { id: 'bandos', label: 'Bandos', pieces: [[11832, 26718], [11834, 26719]] },
     { id: 'oathplate', label: 'Oathplate', pieces: [[30750], [30753], [30756]] },
     { id: 'torva', label: 'Torva', pieces: [[26382, 28254, 30302], [26384, 28256, 30303], [26386, 28258, 30304]] },
   ] },
