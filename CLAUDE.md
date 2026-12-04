@@ -12,7 +12,7 @@ name and their boards share one Supabase project. Keep them apart.
 | Code | here | the ForgeBingo repo, `plugin/` |
 | Java package | `com.forgebingo.raidfinder` | `com.forgebingo` |
 | Settings group | `forgebingoraidfinder` | `forgebingo` |
-| Party messages | `RpfBatchedChange`, `RpfTilePing` | none |
+| Party messages | `RpfBatchedChange`, `RpfTilePing`, `RpfRaidStats` | none |
 | Server | edge function `raid-finder-api` | edge function `plugin-api` |
 | Database | schema `raidfinder`, via `public.raidfinder_api` only | the bingo tables |
 

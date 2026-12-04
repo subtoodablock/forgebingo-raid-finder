@@ -416,6 +416,25 @@ public class PanelPreview
 			{
 				once(46000, () -> save(panel, shot.replace(".png", "-mid.png")));
 			}
+			if (script.contains("seen"))
+			{
+				once(1000, () -> click(panel, "whats-new-ok"));
+			}
+			if (script.contains("learning"))
+			{
+				once(3000, () -> press(panel, "learning"));
+			}
+			if (script.contains("alerts"))
+			{
+				once(4000, () -> press(panel, "alerts"));
+				once(4500, () -> press(panel, "alert-raid"));
+				once(5000, () -> press(panel, "alert-raid"));
+				once(5500, () -> press(panel, "alert-role"));
+			}
+			if (script.contains("addalert"))
+			{
+				once(6000, () -> click(panel, "alert-add"));
+			}
 			if (script.contains("gear"))
 			{
 				once((shotAfter - 1) * 1000, () -> press(panel, "gear"));

@@ -199,4 +199,31 @@ assert.deepEqual(Object.fromEntries(cat.invocations.map((i) => [i.label, i.level
 assert.deepEqual(post({ raid: 'TOA', invocations: ['arterial_spray', 'blood_thinners'] }).invocations, [], 'Zebak blood invocations need Not Just a Head');
 assert.equal(post({ raid: 'TOA', invocations: ['not_just_a_head', 'arterial_spray', 'blood_thinners'] }).raidLevel, 30);
 
+// Finished runs: closing because the raid started counts for the leader and everyone who
+// joined; a listing nobody joined, or a second run within 15 minutes, does not.
+{
+  reset();
+  const lead = 'runs-leader-0000000000';
+  const al = 'runs-alice-00000000000';
+  const mins = (m) => t + m * 60 * 1000;
+  const l = handle({ action: 'create', raid: 'TOB', mode: 'Normal', size: 3, world: 416, leader: 'RunLeader', tags: ['teaching'],
+    gear, passphrase: 'r-u-n-s' }, lead, t).listing;
+  assert.deepEqual(l.tags, ['teaching']);
+  assert.equal(l.leaderRuns, 0);
+  const app = handle({ action: 'apply', listingId: l.id, name: 'RunAlice', learner: true }, al, t).application;
+  assert.equal(app.learner, true);
+  assert.equal(app.runs, 0);
+  handle({ action: 'decide', applicationId: app.id, accept: true }, lead, t);
+  handle({ action: 'joined', applicationId: app.id }, al, t);
+  handle({ action: 'close', listingId: l.id, started: true }, lead, mins(3));
+  const again = handle({ action: 'create', raid: 'TOB', mode: 'Normal', size: 3, world: 416, leader: 'RunLeader', gear, passphrase: 'r-u-n-s' }, lead, mins(5)).listing;
+  assert.equal(again.leaderRuns, 1, 'a run for the leader');
+  handle({ action: 'close', listingId: again.id, started: true }, lead, mins(9));
+  const third = handle({ action: 'create', raid: 'TOB', mode: 'Normal', size: 3, world: 416, leader: 'RunLeader', gear, passphrase: 'r-u-n-s' }, lead, mins(10)).listing;
+  assert.equal(third.leaderRuns, 1, 'nobody joined, so no run');
+  const app2 = handle({ action: 'apply', listingId: third.id, name: 'RunAlice' }, al, mins(10)).application;
+  assert.equal(app2.runs, 1, 'a run for the joined player');
+  assert.equal(app2.learner, false);
+}
+
 console.log('board flow OK');

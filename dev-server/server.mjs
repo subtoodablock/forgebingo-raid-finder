@@ -190,6 +190,7 @@ export const TAGS = [
   { id: 'ffa', label: 'FFA', kind: 'info' },
   { id: 'splits', label: 'Splits', kind: 'info' },
   { id: 'learners', label: 'Learners welcome', kind: 'info' },
+  { id: 'teaching', label: 'Teaching run', kind: 'info' },
   { id: 'experienced', label: 'Experienced only', kind: 'info' },
   { id: 'bis', label: 'BIS', kind: 'manual', group: 'Gear' },
   ...ladderTags(),
@@ -218,6 +219,9 @@ export const ROLES = {
 
 const listings = new Map(); // id -> listing
 const applications = new Map(); // id -> application
+// Finished runs by token: { runs, lastRunAt }.
+const runs = new Map();
+const runsOf = (token) => runs.get(token)?.runs ?? 0;
 
 class Refused extends Error {
   constructor(status, message) {
@@ -266,9 +270,11 @@ function publicListing(l, token) {
     layout: l.layout, invocations: l.invocations, raidLevel: l.raidLevel,
     leader: l.leader, tags: l.tags, gear: l.gear, createdAt: l.createdAt, age: Math.max(0, Math.floor((Date.now() - l.createdAt) / 1000)), mine,
     myApplication: app ? app.status : null,
+    leaderRuns: runsOf(l.owner),
   };
 }
-const publicApplication = (a) => ({ id: a.id, listingId: a.listingId, name: a.name, gear: a.gear, role: a.role ?? null, status: a.status });
+const publicApplication = (a) => ({ id: a.id, listingId: a.listingId, name: a.name, gear: a.gear, role: a.role ?? null, status: a.status,
+  learner: !!a.learner, runs: runsOf(a.owner) });
 
 const actions = {
   tags: () => ({
@@ -333,9 +339,20 @@ const actions = {
     };
   },
 
-  close: (b, token) => {
+  close: (b, token, now) => {
     const l = listings.get(b.listingId);
     if (l && l.owner === token) {
+      // Closing because the raid started counts a finished run for the leader and everyone
+      // who joined: only when someone joined, the listing is 2+ minutes old, and once per
+      // player every 15 minutes.
+      const joined = [...applications.values()].filter((a) => a.listingId === l.id && a.status === 'joined');
+      if (b.started === true && joined.length && now - l.createdAt >= 2 * 60 * 1000) {
+        for (const owner of new Set([l.owner, ...joined.map((a) => a.owner)])) {
+          const r = runs.get(owner);
+          if (!r) runs.set(owner, { runs: 1, lastRunAt: now });
+          else if (now - r.lastRunAt >= 15 * 60 * 1000) runs.set(owner, { runs: r.runs + 1, lastRunAt: now });
+        }
+      }
       listings.delete(l.id);
       for (const [aid, a] of applications) if (a.listingId === l.id) applications.delete(aid);
     }
@@ -360,7 +377,7 @@ const actions = {
     }
     const a = {
       id: randomUUID(), owner: token, listingId: l.id, name: cleanName(b.name),
-      gear: cleanGear(b.gear), role, status: 'pending', createdAt: now,
+      gear: cleanGear(b.gear), role, status: 'pending', createdAt: now, learner: b.learner === true,
     };
     applications.set(a.id, a);
     return { application: publicApplication(a) };
@@ -434,6 +451,7 @@ export function handle(body, token, now = Date.now()) {
 export function reset() {
   listings.clear();
   applications.clear();
+  runs.clear();
 }
 
 export function start(port = PORT) {

@@ -87,6 +87,8 @@ public final class Models
 		public boolean mine;
 		/** null, "pending", "accepted" or "declined". */
 		public String myApplication;
+		/** Raids the leader has finished through the board. */
+		public int leaderRuns;
 	}
 
 	public static class Application
@@ -101,6 +103,10 @@ public final class Models
 		public String status;
 		/** Only present on the applicant's own accepted application. */
 		public String passphrase;
+		/** The applicant is learning this raid. */
+		public boolean learner;
+		/** Raids the applicant has finished through the board. */
+		public int runs;
 		public Listing listing;
 	}
 
@@ -128,6 +134,15 @@ public final class Models
 	{
 		public String name;
 		public Post post;
+	}
+
+	/** New parties the player wants to hear about. Empty fields match anything. */
+	public static class Alert
+	{
+		public String raid = "";
+		public String mode = "";
+		public String region = "";
+		public String role = "";
 	}
 
 	public static class Room

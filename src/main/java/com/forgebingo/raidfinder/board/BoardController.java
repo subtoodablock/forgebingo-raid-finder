@@ -30,6 +30,8 @@ public class BoardController
 	private static final long STATUS_EVERY_MS = 15_000;
 	private static final long HEARTBEAT_SEEN_MS = 20_000;
 	private static final long HEARTBEAT_HIDDEN_MS = 45_000;
+	/** With alerts set, the board is checked this often while the list is not on screen. */
+	private static final long ALERTS_EVERY_MS = 60_000;
 
 	private final BoardApi api;
 	private final GameBridge game;
@@ -53,11 +55,31 @@ public class BoardController
 	private final java.util.Set<String> seenApplicants = new java.util.HashSet<>();
 	/** Applicants whose kill count has been asked for. */
 	private final java.util.Set<String> kcLookedUp = new java.util.HashSet<>();
+	/** Parties already checked against the alerts, so each one alerts once. */
+	private final java.util.Set<String> alertSeen = new java.util.HashSet<>();
+	/** The first look at the board only learns what is there: no alerts for old parties. */
+	private boolean alertsPrimed;
+	private long lastAlertList;
+	/** The leader was told their party is full; reset when a place opens. */
+	private boolean fullTold;
+	private int lastPartySize;
 
 	static final String KEY_LAST_LISTING = "lastListing";
 	static final String KEY_HIDDEN = "hiddenPlayers";
 	static final String KEY_PRESETS = "presets";
 	static final String KEY_LAST_BY_RAID = "lastByRaid";
+	static final String KEY_LEARNING = "learning";
+	private static final Map<String, String> RAID_NAMES = new HashMap<>();
+
+	static
+	{
+		RAID_NAMES.put("COX", "Chambers of Xeric");
+		RAID_NAMES.put("TOB", "Theatre of Blood");
+		RAID_NAMES.put("TOA", "Tombs of Amascut");
+		RAID_NAMES.put("TFA", "Fractured Archive");
+	}
+
+	static final String KEY_ALERTS = "alerts";
 	public static final int MAX_PRESETS = 20;
 
 	public BoardController(BoardApi api, GameBridge game, Executor ui)
@@ -66,6 +88,8 @@ public class BoardController
 		this.game = game;
 		this.ui = ui;
 		reloadHidden();
+		state.learning = "true".equals(game.load(KEY_LEARNING));
+		state.alerts = loadAlerts();
 		final String saved = game.load(KEY_LAST_LISTING);
 		if (saved != null && !saved.isEmpty())
 		{
@@ -149,6 +173,22 @@ public class BoardController
 					catalogAsked = false;
 					say(e);
 				}));
+		}
+		if (state.myListing != null)
+		{
+			// Someone joined or left the RuneLite party: tell the board now, so a full
+			// party leaves it (and comes back when a place opens) without waiting.
+			final int size = game.partySize();
+			if (size != lastPartySize)
+			{
+				lastPartySize = size;
+				lastHeartbeat = 0;
+			}
+		}
+		if (!state.alerts.isEmpty() && (!visible || !state.raidFilter.isEmpty()) && now - lastAlertList >= ALERTS_EVERY_MS)
+		{
+			lastAlertList = now;
+			api.call(api.action("list"), ListingsReply.class, r -> ui.execute(() -> checkAlerts(r.listings)), e -> { });
 		}
 		if (state.myListing != null && now - lastHeartbeat >= (visible ? HEARTBEAT_SEEN_MS : HEARTBEAT_HIDDEN_MS))
 		{
@@ -235,6 +275,10 @@ public class BoardController
 		{
 			// The board is one shared list: it says nothing about the caller, and it
 			// leaves out gear (fetched when a party is opened) and full parties.
+			if (state.raidFilter.isEmpty())
+			{
+				checkAlerts(r.listings);
+			}
 			state.listings = r.listings;
 			final String mineId = state.myListing == null ? null : state.myListing.id;
 			state.listings.removeIf(l -> l.id.equals(mineId) || state.isHidden(l.leader));
@@ -330,6 +374,7 @@ public class BoardController
 						lookUpKc(a, mine.raid);
 					}
 					state.applicants = shown;
+					partyFull(r.listing);
 					changed();
 				}
 			}), e -> ui.execute(() ->
@@ -398,6 +443,12 @@ public class BoardController
 	/** The leader takes the listing down. It is not offered again after a restart. */
 	public void closeListing()
 	{
+		closeListing(false);
+	}
+
+	/** started: the raid began, which counts a finished run for everyone who joined. */
+	private void closeListing(boolean started)
+	{
 		game.save(KEY_LAST_LISTING, "");
 		final Listing mine = state.myListing;
 		if (mine == null)
@@ -409,6 +460,11 @@ public class BoardController
 		changed();
 		final JsonObject body = api.action("close");
 		body.addProperty("listingId", mine.id);
+		if (started)
+		{
+			body.addProperty("started", true);
+		}
+		fullTold = false;
 		api.call(body, JsonObject.class, x -> { }, this::sayLater);
 	}
 
@@ -433,6 +489,10 @@ public class BoardController
 				body.addProperty("role", role);
 			}
 			body.add("gear", api.gson().toJsonTree(s.gear));
+			if (state.learning)
+			{
+				body.addProperty("learner", true);
+			}
 			api.call(body, ApplicationReply.class, r -> ui.execute(() ->
 			{
 				r.application.listing = listing;
@@ -677,7 +737,11 @@ public class BoardController
 		changed();
 	}
 
-	/** The leader's raid has begun, so nobody else can join: take the listing down. */
+	/**
+	 * A raid has begun for this player. A leader's listing for it comes down (and counts
+	 * as a finished run), and applications to other parties are withdrawn, so no leader
+	 * accepts someone who is already raiding.
+	 */
 	public void raidStarted(String raid)
 	{
 		ui.execute(() ->
@@ -685,10 +749,161 @@ public class BoardController
 			final Listing mine = state.myListing;
 			if (mine != null && mine.raid.equals(raid))
 			{
-				closeListing();
+				closeListing(true);
 				game.notifyPlayer("Your raid has started, so your ForgeBingo Raid Finder listing was taken down.");
 			}
+			int withdrawn = 0;
+			for (Application a : new java.util.ArrayList<>(state.myApplications.values()))
+			{
+				if (!state.joined.contains(a.listingId) && ("pending".equals(a.status) || "accepted".equals(a.status)))
+				{
+					withdrawQuietly(a.listingId, a);
+					withdrawn++;
+				}
+			}
+			if (withdrawn > 0)
+			{
+				game.notifyPlayer("Your raid has started, so your " + (withdrawn == 1 ? "other application was" : withdrawn + " other applications were")
+					+ " withdrawn.");
+			}
+			changed();
 		});
+	}
+
+	/**
+	 * The board leaves a full party off the list. Tell the leader once, and turn away
+	 * anyone still waiting, so they are not left hanging. A place opening resets it.
+	 */
+	private void partyFull(Listing l)
+	{
+		if (l == null || !l.full)
+		{
+			fullTold = false;
+			return;
+		}
+		if (fullTold)
+		{
+			return;
+		}
+		fullTold = true;
+		int turnedAway = 0;
+		for (Application a : new java.util.ArrayList<>(state.applicants))
+		{
+			if ("pending".equals(a.status))
+			{
+				decide(a, false);
+				turnedAway++;
+			}
+		}
+		game.notifyPlayer("Your raid party is full, so it is off the board" + (turnedAway > 0 ? " and " + turnedAway
+			+ (turnedAway == 1 ? " waiting player was" : " waiting players were") + " turned away." : "."));
+	}
+
+	// ---------------------------------------------------------------- what's new
+
+	/** Bump with each update worth telling players about. */
+	static final String NOTES_VERSION = "2026-12-04";
+	static final String KEY_NOTES_SEEN = "notesSeen";
+	private static final String[] NOTES = {
+		"Alerts: get told when a party",
+		"you would join is posted.",
+		"Learning: say you are learning,",
+		"and see teaching parties first.",
+		"Run counts show how many raids",
+		"a player finished through the board.",
+		"Party cards show raid kill counts",
+		"and personal bests.",
+	};
+
+	/** The update notes, until the player closes them; null once seen. */
+	public String[] whatsNew()
+	{
+		return NOTES_VERSION.equals(game.load(KEY_NOTES_SEEN)) ? null : NOTES;
+	}
+
+	public void whatsNewSeen()
+	{
+		game.save(KEY_NOTES_SEEN, NOTES_VERSION);
+		changed();
+	}
+
+	// ---------------------------------------------------------------- learning and alerts
+
+	/** "I'm learning": applications say so, and parties for learners come first. */
+	public void setLearning(boolean learning)
+	{
+		state.learning = learning;
+		game.save(KEY_LEARNING, learning ? "true" : "");
+		changed();
+	}
+
+	private java.util.List<com.forgebingo.raidfinder.core.Models.Alert> loadAlerts()
+	{
+		final String raw = game.load(KEY_ALERTS);
+		final java.util.List<com.forgebingo.raidfinder.core.Models.Alert> out = new java.util.ArrayList<>();
+		if (raw == null || raw.isEmpty())
+		{
+			return out;
+		}
+		try
+		{
+			for (com.forgebingo.raidfinder.core.Models.Alert a : api.gson().fromJson(raw, com.forgebingo.raidfinder.core.Models.Alert[].class))
+			{
+				if (a != null && out.size() < com.forgebingo.raidfinder.core.Alerts.MAX)
+				{
+					out.add(a);
+				}
+			}
+		}
+		catch (RuntimeException e)
+		{
+			// Unreadable: start with none.
+		}
+		return out;
+	}
+
+	/** Adds an alert. False when there are already too many. */
+	public boolean addAlert(com.forgebingo.raidfinder.core.Models.Alert alert)
+	{
+		if (state.alerts.size() >= com.forgebingo.raidfinder.core.Alerts.MAX)
+		{
+			return false;
+		}
+		state.alerts.add(alert);
+		saveAlerts();
+		return true;
+	}
+
+	public void removeAlert(com.forgebingo.raidfinder.core.Models.Alert alert)
+	{
+		state.alerts.remove(alert);
+		saveAlerts();
+	}
+
+	private void saveAlerts()
+	{
+		game.save(KEY_ALERTS, state.alerts.isEmpty() ? "" : api.gson().toJson(state.alerts));
+		lastAlertList = 0;
+		changed();
+	}
+
+	/** Notifies about parties that are new since the last look and match an alert. */
+	private void checkAlerts(List<Listing> listings)
+	{
+		final boolean busy = state.myListing != null || !state.joined.isEmpty();
+		for (Listing l : listings)
+		{
+			if (!alertSeen.add(l.id) || !alertsPrimed || busy || state.isHidden(l.leader) || l.full)
+			{
+				continue;
+			}
+			if (com.forgebingo.raidfinder.core.Alerts.any(state.alerts, l))
+			{
+				game.notifyPlayer("New " + RAID_NAMES.getOrDefault(l.raid, l.raid) + " party: " + l.leader + ", " + l.members + "/" + l.size
+					+ ", world " + l.world + (l.region == null || l.region.isEmpty() ? "" : " (" + l.region + ")") + ".");
+			}
+		}
+		alertsPrimed = true;
 	}
 
 	/** Whether the player has a listing up for this raid. Safe to call from any thread. */

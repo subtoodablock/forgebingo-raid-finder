@@ -46,6 +46,10 @@ public class BoardState
 	public int myWorld;
 	/** My kill counts by raid id; missing when not looked up yet. */
 	public Map<String, Integer> myKc = new HashMap<>();
+	/** "I'm learning": applications say so, and parties for learners are listed first. */
+	public boolean learning;
+	/** New parties the player wants to be told about. */
+	public List<com.forgebingo.raidfinder.core.Models.Alert> alerts = new ArrayList<>();
 
 	public Tag tag(String id)
 	{

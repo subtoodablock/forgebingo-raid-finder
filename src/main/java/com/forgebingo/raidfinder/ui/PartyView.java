@@ -173,6 +173,14 @@ public class PartyView extends JPanel
 		basePanel.repaint();
 	}
 
+	/** Each member's raid kill counts and personal bests, by member id; null when not sent yet. */
+	private java.util.function.Function<Long, com.forgebingo.raidfinder.party.data.events.RpfRaidStats> raidStats = id -> null;
+
+	public void setRaidStats(java.util.function.Function<Long, com.forgebingo.raidfinder.party.data.events.RpfRaidStats> raidStats)
+	{
+		this.raidStats = raidStats;
+	}
+
 	public void drawPlayerPanel(PartyPlayer player, boolean hasBreakingBannerChange)
 	{
 		if (player.getMember() == null)
@@ -245,8 +253,54 @@ public class PartyView extends JPanel
 			chips.setBorder(new EmptyBorder(3, 4, 4, 4));
 			row.add(chips, BorderLayout.CENTER);
 		}
+		final String stats = statsLine(raidStats.apply(id), listing == null ? null : listing.raid);
+		if (stats != null)
+		{
+			final Rs.Text line = new Rs.Text(stats, Rs.small(), Rs.ORANGE, SwingConstants.LEFT);
+			line.setBorder(new EmptyBorder(1, 5, 2, 4));
+			row.add(line, BorderLayout.SOUTH);
+		}
 		row.revalidate();
 		row.repaint();
+	}
+
+	private static final String[][] RAID_NAMES = {{"COX", "CoX"}, {"TOB", "ToB"}, {"TOA", "ToA"}, {"TFA", "TFA"}};
+
+	/**
+	 * One line of raid stats: for the party's raid, its kill count and personal best at
+	 * this party size; with no raid picked, every raid's kill count.
+	 */
+	static String statsLine(com.forgebingo.raidfinder.party.data.events.RpfRaidStats stats, String raid)
+	{
+		if (stats == null || stats.getKc() == null || stats.getPb() == null)
+		{
+			return null;
+		}
+		final List<String> parts = new java.util.ArrayList<>();
+		for (String[] r : RAID_NAMES)
+		{
+			if (raid != null && !raid.equals(r[0]))
+			{
+				continue;
+			}
+			final Integer kc = stats.getKc().get(r[0]);
+			final Double pb = stats.getPb().get(r[0]);
+			if (raid != null)
+			{
+				parts.add(r[1] + ": " + (kc == null ? "no" : kc) + " KC"
+					+ (pb == null ? "" : ", PB " + com.forgebingo.raidfinder.party.RaidStatKeys.time(pb)
+					+ (stats.getSize() <= 1 ? " solo" : " (" + stats.getSize() + ")")));
+			}
+			else if (kc != null)
+			{
+				parts.add(r[1] + " " + kc);
+			}
+		}
+		if (parts.isEmpty())
+		{
+			return null;
+		}
+		return raid != null ? parts.get(0) : "KC: " + String.join(", ", parts);
 	}
 
 	private static Gear gearOf(PartyPlayer player)

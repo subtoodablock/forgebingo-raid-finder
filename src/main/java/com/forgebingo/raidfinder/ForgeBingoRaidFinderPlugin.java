@@ -202,6 +202,10 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 	private volatile java.util.List<String> scoutedLayout = Collections.emptyList();
 	private volatile int toaRaidLevel;
 	private int lastTobStatus;
+	/** Each member's raid kill counts and personal bests, by party member id. */
+	private final Map<Long, com.forgebingo.raidfinder.party.data.events.RpfRaidStats> raidStats = new java.util.concurrent.ConcurrentHashMap<>();
+	/** What this player last sent; null to send again. Client thread only. */
+	private com.forgebingo.raidfinder.party.data.events.RpfRaidStats lastSentStats;
 
 	/** Per-account: requirement items seen in the bank, as comma-separated ids. */
 	private static final String KEY_BANK = "bankItems";
@@ -306,6 +310,7 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 			}
 		};
 		partyView = new PartyView(() -> partyMembers, controls, board::state, settings, spriteManager, itemManager);
+		partyView.setRaidStats(raidStats::get);
 		boardPanel = new BoardPanel(board, icons, () -> config.setUseBoard(true));
 		panel = new FinderPanel(boardPanel, partyView, () -> board.setVisible(true), () -> board.setVisible(false));
 		board.onChange(() ->
@@ -331,6 +336,7 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 
 		wsClient.registerMessage(RpfBatchedChange.class);
 		wsClient.registerMessage(com.forgebingo.raidfinder.ping.RpfTilePing.class);
+		wsClient.registerMessage(com.forgebingo.raidfinder.party.data.events.RpfRaidStats.class);
 		keyManager.registerKeyListener(pingKey);
 		overlayManager.add(pingOverlay);
 		partyDataService.subscribe(this,
@@ -381,6 +387,9 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 		partyMembers.clear();
 		wsClient.unregisterMessage(RpfBatchedChange.class);
 		wsClient.unregisterMessage(com.forgebingo.raidfinder.ping.RpfTilePing.class);
+		wsClient.unregisterMessage(com.forgebingo.raidfinder.party.data.events.RpfRaidStats.class);
+		raidStats.clear();
+		lastSentStats = null;
 		keyManager.unregisterKeyListener(pingKey);
 		overlayManager.remove(pingOverlay);
 		pingOverlay.clear();
@@ -655,6 +664,35 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 		});
 	}
 
+	/** Shares this player's raid kill counts and personal bests with the party, when they change. */
+	private void sendRaidStats()
+	{
+		final int size = Math.max(1, partyService.getMembers().size());
+		final Map<String, Integer> kc = com.forgebingo.raidfinder.party.RaidStatKeys.killCounts(
+			name -> configManager.getRSProfileConfiguration("killcount", name, Integer.class));
+		final Map<String, Double> pb = com.forgebingo.raidfinder.party.RaidStatKeys.personalBests(size,
+			name -> configManager.getRSProfileConfiguration("personalbest", name, Double.class));
+		final com.forgebingo.raidfinder.party.data.events.RpfRaidStats stats = new com.forgebingo.raidfinder.party.data.events.RpfRaidStats(kc, pb, size);
+		if (lastSentStats != null && lastSentStats.getKc().equals(kc) && lastSentStats.getPb().equals(pb) && lastSentStats.getSize() == size)
+		{
+			return;
+		}
+		lastSentStats = stats;
+		partyService.send(stats);
+		if (partyService.getLocalMember() != null)
+		{
+			raidStats.put(partyService.getLocalMember().getMemberId(), stats);
+			SwingUtilities.invokeLater(partyView::refreshTags);
+		}
+	}
+
+	@Subscribe
+	public void onRpfRaidStats(com.forgebingo.raidfinder.party.data.events.RpfRaidStats event)
+	{
+		raidStats.put(event.getMemberId(), event);
+		SwingUtilities.invokeLater(partyView::refreshTags);
+	}
+
 	private void showPing(long memberId, net.runelite.api.coords.WorldPoint point)
 	{
 		pingOverlay.add(point, PING_COLORS[(int) Math.floorMod(memberId, (long) PING_COLORS.length)]);
@@ -825,6 +863,7 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 	@Subscribe
 	public void onUserPart(final UserPart event)
 	{
+		raidStats.remove(event.getMemberId());
 		final PartyPlayer removed = partyMembers.remove(event.getMemberId());
 		if (removed != null)
 		{
@@ -835,6 +874,8 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 	@Subscribe
 	public void onUserSync(final UserSync event)
 	{
+		// Someone new: send the raid stats again on the next tick.
+		clientThread.invoke(() -> lastSentStats = null);
 		if (myPlayer != null)
 		{
 			final RpfBatchedChange c = partyPlayerAsBatchedChange();
@@ -864,6 +905,8 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 			save(KEY_LAST_PARTY, event.getPassphrase());
 		}
 		partyMembers.clear();
+		raidStats.clear();
+		clientThread.invoke(() -> lastSentStats = null);
 		myPlayer = null;
 		SwingUtilities.invokeLater(() ->
 		{
@@ -887,6 +930,12 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 		if (!isInParty() || client.getLocalPlayer() == null || partyService.getLocalMember() == null)
 		{
 			return;
+		}
+
+		// Raid kill counts and personal bests: checked every 30 seconds, sent when they change.
+		if (lastSentStats == null || client.getTickCount() % 50 == 0)
+		{
+			sendRaidStats();
 		}
 
 		// To reduce server load we should only process changes every X ticks

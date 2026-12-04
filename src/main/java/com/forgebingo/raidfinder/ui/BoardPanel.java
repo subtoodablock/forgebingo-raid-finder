@@ -65,6 +65,10 @@ public class BoardPanel extends JPanel
 	private final Rs.Text listMessage = new Rs.Text("", Rs.small(), Rs.RED, SwingConstants.CENTER);
 	private final Rs.Button makeParty = new Rs.Button("Make party");
 	private final JPanel regionRow = new JPanel(new BorderLayout());
+	/** "I'm learning" and the alerts, under the region. */
+	private final JPanel optionsRow = new JPanel(new GridLayout(1, 2, 2, 0));
+	/** The alert being put together on the Alerts page. */
+	private com.forgebingo.raidfinder.core.Models.Alert alertDraft = new com.forgebingo.raidfinder.core.Models.Alert();
 	/** Regions in the order the filter steps through them. */
 	private static final String[] REGIONS = {"US East", "US West", "United Kingdom", "Germany", "Australia", "Brazil",
 		"Singapore", "Japan", "South Africa"};
@@ -152,6 +156,9 @@ public class BoardPanel extends JPanel
 		top.add(Box.createVerticalStrut(2));
 		regionRow.setOpaque(false);
 		top.add(regionRow);
+		top.add(Box.createVerticalStrut(2));
+		optionsRow.setOpaque(false);
+		top.add(optionsRow);
 		top.add(Box.createVerticalStrut(2));
 		top.add(new ListHeader());
 		frame.add(top, BorderLayout.NORTH);
@@ -285,6 +292,10 @@ public class BoardPanel extends JPanel
 			case "form":
 				cards.show(this, "form");
 				break;
+			case "alerts":
+				renderAlerts(s);
+				cards.show(this, "page");
+				break;
 			default:
 				renderList(s);
 				cards.show(this, "list");
@@ -329,7 +340,23 @@ public class BoardPanel extends JPanel
 		}).named("region"));
 		regionRow.revalidate();
 
+		optionsRow.removeAll();
+		final Rs.Field learning = new Rs.Field("Learning", null, true, s.learning ? Boolean.TRUE : null).onClick(() -> controller.setLearning(!s.learning))
+			.named("learning");
+		learning.setToolTipText(s.learning ? "On: your applications say you are learning, and teaching parties come first"
+			: "Turn on to tell leaders you are learning, and see teaching parties first");
+		optionsRow.add(learning);
+		final Rs.Field alerts = new Rs.Field("Alerts", s.alerts.isEmpty() ? "none" : String.valueOf(s.alerts.size())).onClick(() -> go("alerts"))
+			.named("alerts");
+		alerts.setToolTipText("Get a notification when a party you would join is posted");
+		optionsRow.add(alerts);
+		optionsRow.revalidate();
+
 		listRows.removeAll();
+		if (controller.whatsNew() != null)
+		{
+			addWhatsNew();
+		}
 		if (s.savedListing != null && s.myListing == null)
 		{
 			addSavedBanner(s);
@@ -346,6 +373,11 @@ public class BoardPanel extends JPanel
 		{
 			// The player's own region first; otherwise newest first, as the server sends them.
 			shown.sort(java.util.Comparator.comparing(l -> !mine.equals(l.region)));
+		}
+		if (s.learning)
+		{
+			// Learning: parties that teach or welcome learners first (the sort keeps the region order).
+			shown.sort(java.util.Comparator.comparing(l -> !com.forgebingo.raidfinder.core.Alerts.forLearners(l)));
 		}
 		int n = 0;
 		for (Listing l : shown)
@@ -488,7 +520,8 @@ public class BoardPanel extends JPanel
 			apply.setEnabled(s.loggedIn && l.members < l.size && (!needsRole || role != null));
 			apply.setToolTipText(!s.loggedIn ? "Log in to the game first" : l.members >= l.size ? "This party is full"
 				: needsRole && role == null ? "Every role is taken"
-				: "Shows the leader your worn items, inventory and requirement items in your bank");
+				: "Shows the leader your worn items, inventory and requirement items in your bank"
+				+ (s.learning ? ", and that you are learning" : ""));
 			apply.addActionListener(e -> controller.apply(l, role));
 			pageButtons.add(apply);
 		}
@@ -703,6 +736,12 @@ public class BoardPanel extends JPanel
 
 	private void addPartyFields(JPanel body, BoardState s, Listing l)
 	{
+		if (!l.mine && l != s.myListing)
+		{
+			final Rs.Field leader = new Rs.Field("Leader", l.leader + " - " + runs(l.leaderRuns) + " done");
+			leader.setToolTipText("Raids " + l.leader + " finished through the board");
+			body.add(leader);
+		}
 		body.add(new Rs.Field("Raid", raidLong(l.raid)));
 		body.add(new Rs.Field("Mode", l.mode));
 		if ("TOA".equals(l.raid))
@@ -1129,6 +1168,136 @@ public class BoardPanel extends JPanel
 		box.add(buttons);
 		box.setMaximumSize(new Dimension(Integer.MAX_VALUE, box.getPreferredSize().height));
 		listRows.add(box);
+	}
+
+	private static String runs(int n)
+	{
+		return n == 1 ? "1 raid" : n + " raids";
+	}
+
+	/** After an update: what changed, until the player closes it. */
+	private void addWhatsNew()
+	{
+		final JPanel box = column();
+		box.setBorder(new EmptyBorder(4, 3, 6, 3));
+		box.add(new Rs.Text("What's new", Rs.small(), Rs.ORANGE, SwingConstants.CENTER));
+		for (String line : controller.whatsNew())
+		{
+			box.add(new Rs.Text(line, Rs.small(), Rs.WHITE, SwingConstants.CENTER));
+		}
+		box.add(Box.createVerticalStrut(3));
+		final Rs.Button ok = new Rs.Button("Got it").font(Rs.small());
+		ok.setName("whats-new-ok");
+		ok.addActionListener(e -> controller.whatsNewSeen());
+		ok.setMaximumSize(new Dimension(Integer.MAX_VALUE, 22));
+		box.add(ok);
+		box.setMaximumSize(new Dimension(Integer.MAX_VALUE, box.getPreferredSize().height));
+		listRows.add(box);
+	}
+
+	/** Alerts: the saved ones, and a row of choices to add another. */
+	private void renderAlerts(BoardState s)
+	{
+		pageTitle.set("Party alerts");
+		pageMessage.set(s.message, Rs.RED);
+		pageMessage.setVisible(!s.message.isEmpty());
+		pageTabs.removeAll();
+		pageTabs.revalidate();
+		pageBody.removeAll();
+		pageBody.add(status("Get a notification when a new", Rs.WHITE));
+		pageBody.add(status("party like this is posted.", Rs.WHITE));
+
+		pageBody.add(heading("New alert"));
+		final com.forgebingo.raidfinder.core.Models.Alert d = alertDraft;
+		pageBody.add(new Rs.Field("Raid", d.raid.isEmpty() ? "Any" : raidLong(d.raid)).onClick(() ->
+		{
+			d.raid = cycle(d.raid, java.util.Arrays.asList(RAID_IDS).subList(1, RAID_IDS.length));
+			d.mode = "";
+			d.role = "";
+			render();
+		}).named("alert-raid"));
+		if (!d.raid.isEmpty() && !"TOA".equals(d.raid) && s.catalog != null && s.catalog.raids.get(d.raid) != null
+			&& s.catalog.raids.get(d.raid).size() > 1)
+		{
+			pageBody.add(new Rs.Field("Mode", d.mode.isEmpty() ? "Any" : d.mode).onClick(() ->
+			{
+				d.mode = cycle(d.mode, s.catalog.raids.get(d.raid));
+				render();
+			}).named("alert-mode"));
+		}
+		pageBody.add(new Rs.Field("Region", d.region.isEmpty() ? "Any" : d.region).onClick(() ->
+		{
+			d.region = cycle(d.region, java.util.Arrays.asList(REGIONS));
+			render();
+		}).named("alert-region"));
+		final List<Role> roles = d.raid.isEmpty() || s.catalog == null ? null : s.catalog.roles.get(d.raid);
+		if (roles != null && !roles.isEmpty())
+		{
+			final List<String> ids = new ArrayList<>();
+			for (Role r : roles)
+			{
+				ids.add(r.id);
+			}
+			pageBody.add(new Rs.Field("Needs role", d.role.isEmpty() ? "Any" : s.roleLabel(d.raid, d.role)).onClick(() ->
+			{
+				d.role = cycle(d.role, ids);
+				render();
+			}).named("alert-role"));
+		}
+
+		pageBody.add(heading(s.alerts.isEmpty() ? "No alerts yet" : "Your alerts - click one to remove it"));
+		for (com.forgebingo.raidfinder.core.Models.Alert a : new ArrayList<>(s.alerts))
+		{
+			final Rs.Field row = new Rs.Field(describe(s, a), null).colors(Rs.YELLOW, Rs.WHITE).onClick(() -> controller.removeAlert(a));
+			row.setToolTipText("Remove this alert");
+			pageBody.add(row);
+		}
+		if (!s.alerts.isEmpty())
+		{
+			pageBody.add(status("Checked about once a minute.", Rs.GREY));
+		}
+
+		pageButtons.removeAll();
+		final Rs.Button add = new Rs.Button("Add alert").color(Rs.GREEN);
+		add.setName("alert-add");
+		add.setEnabled(s.alerts.size() < com.forgebingo.raidfinder.core.Alerts.MAX);
+		add.setToolTipText(add.isEnabled() ? null : "You can keep up to " + com.forgebingo.raidfinder.core.Alerts.MAX + " alerts");
+		add.addActionListener(e ->
+		{
+			controller.addAlert(alertDraft);
+			alertDraft = new com.forgebingo.raidfinder.core.Models.Alert();
+		});
+		final Rs.Button back = new Rs.Button("Back");
+		back.addActionListener(e -> go("list"));
+		pageButtons.add(add);
+		pageButtons.add(back);
+		refreshPage();
+	}
+
+	/** The next choice after current, with "" (any) before the first. */
+	private static String cycle(String current, List<String> options)
+	{
+		final int i = options.indexOf(current);
+		return i + 1 < options.size() ? options.get(i + 1) : "";
+	}
+
+	private String describe(BoardState s, com.forgebingo.raidfinder.core.Models.Alert a)
+	{
+		final List<String> parts = new ArrayList<>();
+		parts.add(a.raid.isEmpty() ? "Any raid" : raidShort(a.raid));
+		if (!a.mode.isEmpty())
+		{
+			parts.add(a.mode);
+		}
+		if (!a.region.isEmpty())
+		{
+			parts.add(a.region);
+		}
+		if (!a.role.isEmpty())
+		{
+			parts.add("needs " + s.roleLabel(a.raid, a.role));
+		}
+		return String.join(", ", parts);
 	}
 
 	private static String nextRegion(String current)
@@ -1630,7 +1799,7 @@ public class BoardPanel extends JPanel
 			final int kcValue = kcOf(s, a);
 			final String kc = kcValue >= 0 ? kcValue + " KC" : "KC ?";
 			final String role = a.role == null ? "" : s.roleLabel(l.raid, a.role) + ", ";
-			final String note = role + (pending ? kc : "joined".equals(a.status) ? "in party" : "accepted");
+			final String note = role + (a.learner ? "learner, " : "") + (pending ? kc : "joined".equals(a.status) ? "in party" : "accepted");
 
 			// The verdict at a glance: green when every checkable requirement is met, red when any is not.
 			final List<String> missing = new ArrayList<>();
@@ -1656,7 +1825,8 @@ public class BoardPanel extends JPanel
 				render();
 			});
 			name.setToolTipText((missing.isEmpty() ? (anyChecked ? "Meets every checked requirement. " : "")
-				: "Missing: " + String.join(", ", missing) + ". ") + "Click to see their gear");
+				: "Missing: " + String.join(", ", missing) + ". ") + (a.learner ? "Learning this raid. " : "")
+				+ "Finished " + runs(a.runs) + " through the board. Click to see their gear");
 			name.setName("applicant:" + a.name);
 			add(name, BorderLayout.CENTER);
 
