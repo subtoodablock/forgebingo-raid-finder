@@ -84,6 +84,7 @@ final class Widgets
 		chip.setBorder(new EmptyBorder(1, 5, 2, 5));
 		chip.setToolTipText(result == TagChecker.Result.BANKED ? "In the bank" : result == TagChecker.Result.MET ? "Has it"
 			: result == TagChecker.Result.MISSING ? "Not worn or carried" : null);
+		chip.setName("chip:" + label);
 		return chip;
 	}
 

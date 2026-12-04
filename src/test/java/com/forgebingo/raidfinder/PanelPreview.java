@@ -282,7 +282,7 @@ public class PanelPreview
 				}
 				else
 				{
-					once(1500, () -> post(board, "TOB", "Normal", 5, 0, java.util.Arrays.asList("scythe", "torva", "kc50", "bis", "ffa", "learners"), none, none, java.util.Arrays.asList("mage", "ranger", "mfrz")));
+					once(1500, () -> post(board, "TOB", "Normal", 5, 0, java.util.Arrays.asList("scythe", "bandos", "ayak", "kc50", "ffa", "learners"), none, none, java.util.Arrays.asList("mage", "ranger", "mfrz")));
 				}
 			}
 			if (script.contains("apply"))

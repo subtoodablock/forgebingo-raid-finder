@@ -42,6 +42,15 @@ public final class Models
 		public List<String> raids;
 		/** Item tags: the player needs at least one id from every group. */
 		public int[][] groups;
+		/**
+		 * Gear levels: this level's groups and those of every higher level. Meeting
+		 * any one of them in full meets the tag. Null for tags that are not a level.
+		 */
+		public int[][][] options;
+		/** Heading the tag is shown under, such as "Melee armour". */
+		public String group;
+		/** What else counts, such as "Also met by: Oathplate, Torva". */
+		public String note;
 		/** Kill count tags: the minimum. */
 		public int kc;
 	}

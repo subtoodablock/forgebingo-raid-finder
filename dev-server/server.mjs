@@ -83,9 +83,64 @@ function cleanInvocations(v) {
 const raidLevel = (ids) => INVOCATIONS.filter((i) => ids.includes(i.id)).reduce((n, i) => n + i.level, 0);
 const toaMode = (level) => (level >= 300 ? 'Expert' : level >= 150 ? 'Normal' : 'Entry');
 
+// Gear comes in levels: a requirement is met by that level or any level above it
+// (a party asking for Bandos takes Torva; one asking for Eye of Ayak takes Shadow).
+// Each level lists its pieces; a piece is met by any one of its item ids (ornament,
+// degraded and uncharged versions count; broken ones do not).
+const LADDERS = [
+  { group: 'Melee armour', levels: [
+    { id: 'bandos', label: 'Bandos', pieces: [[11832, 26718], [11834, 26719]] },
+    { id: 'bloodmoon', label: 'Blood moon', pieces: [[29028, 29047], [29022, 29043], [29025, 29045]] },
+    { id: 'oathplate', label: 'Oathplate', pieces: [[30750], [30753], [30756]] },
+    { id: 'torva', label: 'Torva', pieces: [[26382, 28254, 30302], [26384, 28256, 30303], [26386, 28258, 30304]] },
+  ] },
+  { group: 'Ranged armour', levels: [
+    { id: 'armadyl', label: 'Armadyl', pieces: [[11826, 26714], [11828, 26715], [11830, 26716]] },
+    { id: 'masori', label: 'Masori', pieces: [[27226, 27235], [27229, 27238], [27232, 27241]] },
+  ] },
+  { group: 'Magic armour', levels: [
+    { id: 'ahrims', label: "Ahrim's", pieces: [
+      [4708, 4856, 4857, 4858, 4859, 30445, 30519, 30525, 30531, 30537],
+      [4712, 4868, 4869, 4870, 4871, 30447, 30521, 30527, 30533, 30539],
+      [4714, 4874, 4875, 4876, 4877, 30449, 30523, 30529, 30535, 30541]] },
+    { id: 'virtus', label: 'Virtus', pieces: [[26241, 30437], [26243, 30439], [26245, 30441]] },
+    { id: 'ancestral', label: 'Ancestral', pieces: [[21018, 24664], [21021, 24666], [21024, 24668]] },
+  ] },
+  { group: 'Magic weapon', levels: [
+    { id: 'sang', label: 'Sang', pieces: [[22323, 22481, 25731, 25733]] },
+    { id: 'ayak', label: 'Eye of Ayak', pieces: [[31113, 31115]] },
+    { id: 'shadow', label: 'Shadow', pieces: [[27275, 27277]] },
+  ] },
+  { group: 'Ranged weapon', levels: [
+    { id: 'bofa', label: 'Bofa', pieces: [[25862, 25865, 25867, 25884, 25886, 25888, 25890, 25892, 25894, 25896, 33021]] },
+    { id: 'tbow', label: 'Tbow', pieces: [[20997]], raids: ['COX', 'TOB', 'TFA'] },
+  ] },
+];
+
+/** One tag per level: met by that level's full set or any higher level's. */
+function ladderTags() {
+  const out = [];
+  for (const ladder of LADDERS) {
+    ladder.levels.forEach((lvl, i) => {
+      const higher = ladder.levels.slice(i + 1);
+      const top = higher.length === 0;
+      out.push({
+        id: lvl.id, label: top ? lvl.label : lvl.label + '+', kind: 'item', group: ladder.group,
+        ...(lvl.raids ? { raids: lvl.raids } : {}),
+        groups: lvl.pieces,
+        options: [lvl.pieces, ...higher.map((h) => h.pieces)],
+        ...(top ? {} : { note: 'Also met by: ' + higher.map((h) => h.label).join(', ') }),
+      });
+    });
+  }
+  return out;
+}
+
 // kind: "item" (checked against items), "kc" (checked against kill count),
 // "manual" (the leader judges) or "info" (just says how the party runs).
-// groups: the player needs at least one item from every group.
+// groups: the item tag's own pieces (each met by any one of its ids).
+// options: for gear levels, the pieces of this level and of every higher one;
+// meeting any one of them in full meets the tag.
 // raids: where the tag is offered; missing means every raid. The Fractured Archive
 // gets every item tag until its gear needs are known.
 export const TAGS = [
@@ -93,18 +148,16 @@ export const TAGS = [
   { id: 'splits', label: 'Splits', kind: 'info' },
   { id: 'learners', label: 'Learners welcome', kind: 'info' },
   { id: 'experienced', label: 'Experienced only', kind: 'info' },
-  { id: 'bis', label: 'BIS', kind: 'manual' },
-  { id: 'scythe', label: 'Scythe', kind: 'item', raids: ['COX', 'TOB', 'TFA'], groups: [[22325, 22486, 25736, 25738, 25739, 25741]] },
-  { id: 'tbow', label: 'Tbow', kind: 'item', raids: ['COX', 'TOB', 'TFA'], groups: [[20997]] },
-  { id: 'zcb', label: 'ZCB', kind: 'item', groups: [[26374]] },
-  { id: 'torva', label: 'Torva', kind: 'item', groups: [[26382, 28254, 30302], [26384, 28256, 30303], [26386, 28258, 30304]] },
-  { id: 'shadow', label: 'Shadow', kind: 'item', raids: ['TOA', 'TFA'], groups: [[27275, 27277]] },
-  { id: 'fang', label: 'Fang', kind: 'item', raids: ['TOA', 'TFA'], groups: [[26219, 27246]] },
-  { id: 'bofa', label: 'Bofa', kind: 'item', groups: [[25862, 25865, 25867, 25884, 25886, 25888, 25890, 25892, 25894, 25896, 33021]] },
-  { id: 'kc25', label: '25+ KC', kind: 'kc', kc: 25 },
-  { id: 'kc50', label: '50+ KC', kind: 'kc', kc: 50 },
-  { id: 'kc100', label: '100+ KC', kind: 'kc', kc: 100 },
-  { id: 'kc250', label: '250+ KC', kind: 'kc', kc: 250 },
+  { id: 'bis', label: 'BIS', kind: 'manual', group: 'Gear' },
+  ...ladderTags(),
+  // Weapons that are best in different places, so not a ladder: exact items only.
+  { id: 'scythe', label: 'Scythe', kind: 'item', group: 'Weapons', raids: ['COX', 'TOB', 'TFA'], groups: [[22325, 22486, 25736, 25738, 25739, 25741]] },
+  { id: 'fang', label: 'Fang', kind: 'item', group: 'Weapons', raids: ['TOA', 'TFA'], groups: [[26219, 27246]] },
+  { id: 'zcb', label: 'ZCB', kind: 'item', group: 'Weapons', groups: [[26374]] },
+  { id: 'kc25', label: '25+ KC', kind: 'kc', kc: 25, group: 'Kill count' },
+  { id: 'kc50', label: '50+ KC', kind: 'kc', kc: 50, group: 'Kill count' },
+  { id: 'kc100', label: '100+ KC', kind: 'kc', kc: 100, group: 'Kill count' },
+  { id: 'kc250', label: '250+ KC', kind: 'kc', kc: 250, group: 'Kill count' },
 ];
 const tagFits = (id, raid) => {
   const tag = TAGS.find((x) => x.id === id);

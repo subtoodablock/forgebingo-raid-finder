@@ -83,6 +83,69 @@ public class TagCheckerTest
 		assertEquals(java.util.Collections.singleton(27275), TagChecker.itemIds(java.util.Arrays.asList(shadow, ffa, kc(5))));
 	}
 
+	/** A gear level: its own pieces, then each higher level's. */
+	private static Tag level(int[][]... levels)
+	{
+		final Tag t = new Tag();
+		t.kind = "item";
+		t.groups = levels[0];
+		t.options = levels;
+		return t;
+	}
+
+	private static final int[][] BANDOS = {{11832, 26718}, {11834, 26719}};
+	private static final int[][] TORVA = {{26382}, {26384}, {26386}};
+	private static final int[][] AYAK = {{31113, 31115}};
+	private static final int[][] SHADOW = {{27275, 27277}};
+
+	@Test
+	public void aHigherLevelMeetsALowerRequirement()
+	{
+		final Tag bandosPlus = level(BANDOS, TORVA);
+		assertEquals(Result.MET, TagChecker.check(bandosPlus, new Gear(new int[]{26382, 26384, 26386}, new int[0]), -1));
+		assertEquals(Result.MET, TagChecker.check(bandosPlus, new Gear(new int[]{11832, 11834}, new int[0]), -1));
+		assertResult(Result.MET, TagChecker.check(bandosPlus, new Gear(new int[]{26718}, new int[]{11834}), -1), "ornament");
+
+		final Tag ayakPlus = level(AYAK, SHADOW);
+		assertEquals(Result.MET, TagChecker.check(ayakPlus, new Gear(new int[]{27275}, new int[0]), -1));
+		assertResult(Result.MET, TagChecker.check(ayakPlus, new Gear(new int[0], new int[]{27277}), -1), "uncharged");
+	}
+
+	@Test
+	public void aLowerLevelDoesNotMeetAHigherOne()
+	{
+		final Tag torva = level(TORVA);
+		assertEquals(Result.MISSING, TagChecker.check(torva, new Gear(new int[]{11832, 11834}, new int[0]), -1));
+		final Tag shadow = level(SHADOW);
+		assertEquals(Result.MISSING, TagChecker.check(shadow, new Gear(new int[]{31113}, new int[0]), -1));
+	}
+
+	@Test
+	public void aLevelNeedsOneWholeSetNotMixedPieces()
+	{
+		// Torva helm with a Bandos chestplate and no legs is neither set.
+		final Tag bandosPlus = level(BANDOS, TORVA);
+		assertEquals(Result.MISSING, TagChecker.check(bandosPlus, new Gear(new int[]{26382, 11832}, new int[0]), -1));
+	}
+
+	@Test
+	public void aHigherLevelInTheBankCounts()
+	{
+		final Tag bandosPlus = level(BANDOS, TORVA);
+		final Gear g = new Gear(new int[0], new int[0]);
+		g.bank = new int[]{26382, 26384, 26386};
+		assertEquals(Result.BANKED, TagChecker.check(bandosPlus, g, -1));
+		g.worn = new int[]{11832, 11834};
+		assertResult(Result.MET, TagChecker.check(bandosPlus, g, -1), "worn beats banked");
+		org.junit.Assert.assertTrue("higher-level pieces are remembered from the bank",
+			TagChecker.itemIds(java.util.Collections.singletonList(bandosPlus)).contains(26386));
+	}
+
+	private static void assertResult(Result expected, Result actual, String why)
+	{
+		org.junit.Assert.assertEquals(why, expected, actual);
+	}
+
 	@Test
 	public void manualAndUnknownTagsAreLeftToTheLeader()
 	{

@@ -767,10 +767,11 @@ public class BoardPanel extends JPanel
 			final TagChecker.Result r = gear == null ? TagChecker.Result.UNCHECKED : TagChecker.check(tag, gear, kc);
 			final Boolean mark = TagChecker.isMet(r) ? Boolean.TRUE : r == TagChecker.Result.MISSING ? Boolean.FALSE : null;
 			final Rs.Field field = new Rs.Field(tag == null ? id : tag.label, r == TagChecker.Result.BANKED ? "in bank" : null, true, mark);
-			field.setToolTipText(r == TagChecker.Result.MET ? "Worn or carried"
+			final String why = r == TagChecker.Result.MET ? "Worn or carried"
 				: r == TagChecker.Result.BANKED ? "In the bank the last time it was opened"
 				: r == TagChecker.Result.MISSING ? "Not worn, carried or in the bank"
-				: tag != null && "kc".equals(tag.kind) ? "Kill count not known yet" : "The leader decides this one");
+				: tag != null && "kc".equals(tag.kind) ? "Kill count not known yet" : "The leader decides this one";
+			field.setToolTipText(tag != null && tag.note != null ? why + ". " + tag.note : why);
 			body.add(field);
 		}
 	}
@@ -1058,14 +1059,16 @@ public class BoardPanel extends JPanel
 	private void addTagToggle(Tag t)
 	{
 		final boolean on = formTags.contains(t.id);
-		formBody.add(new Rs.Field(t.label, null, true, on ? Boolean.TRUE : null).onClick(() ->
+		final Rs.Field field = new Rs.Field(t.label, null, true, on ? Boolean.TRUE : null).onClick(() ->
 		{
 			if (!formTags.remove(t.id))
 			{
 				formTags.add(t.id);
 			}
 			renderForm();
-		}).named("tag:" + t.id));
+		}).named("tag:" + t.id);
+		field.setToolTipText(t.note);
+		formBody.add(field);
 	}
 
 	/** The ticked tags that apply to the chosen raid; others stay ticked in case the raid is switched back. */
@@ -1380,12 +1383,23 @@ public class BoardPanel extends JPanel
 			}
 		}
 		formBody.add(heading("Requirements"));
+		formBody.add(new Rs.Text("A level is met by that level", Rs.small(), Rs.GREY, SwingConstants.CENTER));
+		formBody.add(new Rs.Text("or anything better (Bandos+ takes Torva).", Rs.small(), Rs.GREY, SwingConstants.CENTER));
+		String lastGroup = null;
 		for (Tag t : s.catalog.tags)
 		{
-			if (!"info".equals(t.kind) && TagChecker.fits(t, raidId))
+			if ("info".equals(t.kind) || !TagChecker.fits(t, raidId))
 			{
-				addTagToggle(t);
+				continue;
 			}
+			if (t.group != null && !t.group.equals(lastGroup))
+			{
+				lastGroup = t.group;
+				final Rs.Text h = new Rs.Text(t.group, Rs.small(), Rs.YELLOW, SwingConstants.LEFT);
+				h.setBorder(new EmptyBorder(4, 2, 1, 0));
+				formBody.add(h);
+			}
+			addTagToggle(t);
 		}
 		formBody.add(Box.createVerticalStrut(4));
 		formBody.add(new Rs.Text("Your worn items and inventory", Rs.small(), Rs.GREY, SwingConstants.CENTER));

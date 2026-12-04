@@ -36,25 +36,29 @@ public final class TagChecker
 		switch (tag.kind)
 		{
 			case "item":
+				if (tag.options != null && tag.options.length > 0)
+				{
+					// A gear level: the level itself or any higher one, in full.
+					Result best = Result.MISSING;
+					for (int[][] option : tag.options)
+					{
+						final Result r = checkGroups(option, gear);
+						if (r == Result.MET)
+						{
+							return Result.MET;
+						}
+						if (r == Result.BANKED)
+						{
+							best = Result.BANKED;
+						}
+					}
+					return best;
+				}
 				if (tag.groups == null || tag.groups.length == 0)
 				{
 					return Result.UNCHECKED;
 				}
-				boolean banked = false;
-				for (int[] group : tag.groups)
-				{
-					if (gear != null && (contains(gear.worn, group) || contains(gear.inv, group)))
-					{
-						continue;
-					}
-					if (gear != null && contains(gear.bank, group))
-					{
-						banked = true;
-						continue;
-					}
-					return Result.MISSING;
-				}
-				return banked ? Result.BANKED : Result.MET;
+				return checkGroups(tag.groups, gear);
 			case "kc":
 				if (kc < 0)
 				{
@@ -64,6 +68,30 @@ public final class TagChecker
 			default:
 				return Result.UNCHECKED;
 		}
+	}
+
+	/** Met when every group has one of its ids worn, carried or (marked BANKED) in the bank. */
+	private static Result checkGroups(int[][] groups, Gear gear)
+	{
+		if (groups == null || groups.length == 0)
+		{
+			return Result.MISSING;
+		}
+		boolean banked = false;
+		for (int[] group : groups)
+		{
+			if (gear != null && (contains(gear.worn, group) || contains(gear.inv, group)))
+			{
+				continue;
+			}
+			if (gear != null && contains(gear.bank, group))
+			{
+				banked = true;
+				continue;
+			}
+			return Result.MISSING;
+		}
+		return banked ? Result.BANKED : Result.MET;
 	}
 
 	/** Whether the tag is offered for this raid. */
@@ -87,6 +115,19 @@ public final class TagChecker
 						for (int id : g)
 						{
 							ids.add(id);
+						}
+					}
+				}
+				if ("item".equals(t.kind) && t.options != null)
+				{
+					for (int[][] option : t.options)
+					{
+						for (int[] g : option)
+						{
+							for (int id : g)
+							{
+								ids.add(id);
+							}
 						}
 					}
 				}
