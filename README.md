@@ -97,6 +97,19 @@ separate area, apart from the bingo). Not on the Plugin Hub yet.
   personal best for the party's raid (from their own RuneLite, at the party's size).
 - **What's new.** After an update the board shows a short note until you close it.
 
+## Settings
+
+Everything can be turned on or off in RuneLite's settings for the plugin
+(modelled on Hub Party Panel's, plus the board's own):
+
+| Section | Settings |
+| --- | --- |
+| General | Always show sidebar icon (or only while in a party), not-in-party reminder on screen |
+| Board | Use the board server, server address, hidden players, close my listing when the raid starts, withdraw applications when I raid, turn applicants away when full, remember requirement items in my bank |
+| Notifications | Someone applies, accepted or removed, party alerts, raid start and full party |
+| Party cards | Expand members by default, virtual levels, player worlds, party controls, show passphrase (copy still works when hidden), requirement ticks, raid stats, share my raid stats |
+| Tile pings | Tile pings, ping key, ping time (1-10 s), ping sound |
+
 ## Try it
 
     node dev-server/server.mjs        start the test server (port 8787)

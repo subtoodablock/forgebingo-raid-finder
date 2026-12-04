@@ -247,13 +247,13 @@ public class PartyView extends JPanel
 		final List<String> tags = s.partyTags().stream()
 			.filter(t -> s.tag(t) != null && "item".equals(s.tag(t).kind))
 			.collect(Collectors.toList());
-		if (!tags.isEmpty())
+		if (!tags.isEmpty() && settings.showRequirementTicks())
 		{
 			final JPanel chips = Widgets.chips(tags, s::tag, gearOf(player), -1);
 			chips.setBorder(new EmptyBorder(3, 4, 4, 4));
 			row.add(chips, BorderLayout.CENTER);
 		}
-		final String stats = statsLine(raidStats.apply(id), listing == null ? null : listing.raid);
+		final String stats = settings.showRaidStats() ? statsLine(raidStats.apply(id), listing == null ? null : listing.raid) : null;
 		if (stats != null)
 		{
 			final Rs.Text line = new Rs.Text(stats, Rs.small(), Rs.ORANGE, SwingConstants.LEFT);
@@ -397,7 +397,8 @@ public class PartyView extends JPanel
 		if (in)
 		{
 			final String pass = controls.passphrase();
-			final Rs.Field field = new Rs.Field("Passphrase", copiedNote.isEmpty() ? pass : copiedNote).onClick(() ->
+			final String shown = settings.showPartyPassphrase() ? pass : "hidden - click to copy";
+			final Rs.Field field = new Rs.Field("Passphrase", copiedNote.isEmpty() ? shown : copiedNote).onClick(() ->
 			{
 				java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(pass), null);
 				copiedNote = "copied - share it with friends";
@@ -412,11 +413,14 @@ public class PartyView extends JPanel
 			}).named("passphrase");
 			field.setToolTipText("Click to copy. Friends join with Join party on their Party tab.");
 			passphraseRow.add(field);
-			final Rs.Button leave = new Rs.Button("Leave party").color(Rs.RED);
-			leave.addActionListener(e -> controls.leave());
-			bottom.add(leave);
+			if (settings.showPartyControls())
+			{
+				final Rs.Button leave = new Rs.Button("Leave party").color(Rs.RED);
+				leave.addActionListener(e -> controls.leave());
+				bottom.add(leave);
+			}
 		}
-		else
+		else if (settings.showPartyControls())
 		{
 			final JPanel two = new JPanel(new java.awt.GridLayout(1, 2, 3, 0));
 			two.setOpaque(false);

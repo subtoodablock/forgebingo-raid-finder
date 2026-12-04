@@ -17,10 +17,10 @@ import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
 import net.runelite.client.ui.overlay.OverlayPosition;
 
-/** Draws pinged tiles in the pinging member's colour, fading out over two seconds. */
+/** Draws pinged tiles in the pinging member's colour, fading out (two seconds unless set otherwise). */
 public class PingOverlay extends Overlay
 {
-	private static final long SHOW_MS = 2000;
+	private volatile long showMs = 2000;
 	private static final int MAX_PINGS = 20;
 
 	private static final class Ping
@@ -48,12 +48,18 @@ public class PingOverlay extends Overlay
 		setLayer(OverlayLayer.ABOVE_SCENE);
 	}
 
+	/** How long a ping stays, from the settings. */
+	public void setSeconds(int seconds)
+	{
+		showMs = Math.max(1, Math.min(10, seconds)) * 1000L;
+	}
+
 	/** Adds a ping. Called on the client thread. */
 	public void add(WorldPoint point, Color color)
 	{
 		final long now = System.currentTimeMillis();
 		// Pings only expire while drawn, so tidy up here too and keep the list short.
-		pings.removeIf(p -> now - p.at > SHOW_MS);
+		pings.removeIf(p -> now - p.at > showMs);
 		while (pings.size() >= MAX_PINGS)
 		{
 			pings.remove(0);
@@ -75,7 +81,7 @@ public class PingOverlay extends Overlay
 		{
 			final Ping p = it.next();
 			final long age = now - p.at;
-			if (age > SHOW_MS)
+			if (age > showMs)
 			{
 				it.remove();
 				continue;
@@ -90,7 +96,7 @@ public class PingOverlay extends Overlay
 			{
 				continue;
 			}
-			final float left = 1f - (float) age / SHOW_MS;
+			final float left = 1f - (float) age / showMs;
 			final int alpha = Math.max(0, Math.min(255, Math.round(255 * left)));
 			g.setColor(new Color(p.color.getRed(), p.color.getGreen(), p.color.getBlue(), alpha));
 			g.setStroke(new BasicStroke(2.5f));

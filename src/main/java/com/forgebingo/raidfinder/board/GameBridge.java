@@ -48,4 +48,10 @@ public interface GameBridge
 
 	/** Party size including the player; 1 when alone. */
 	int partySize();
+
+	/** An on/off setting from the plugin's settings, by key. On unless the player turned it off. */
+	default boolean option(String key)
+	{
+		return true;
+	}
 }

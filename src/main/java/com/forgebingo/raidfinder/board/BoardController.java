@@ -312,7 +312,7 @@ public class BoardController
 				final String who = a.listing == null ? "the leader" : a.listing.leader;
 				if ("accepted".equals(a.status) && "pending".equals(was))
 				{
-					game.notifyPlayer(who + " accepted you into their raid party.");
+					notify("notifyAccepted", who + " accepted you into their raid party.");
 				}
 				final String current = game.partyPassphrase();
 				if ("kicked".equals(a.status) && !"kicked".equals(was))
@@ -323,7 +323,7 @@ public class BoardController
 					{
 						game.leaveParty();
 					}
-					game.notifyPlayer(who + " removed you from their raid party.");
+					notify("notifyAccepted", who + " removed you from their raid party.");
 				}
 				if ("joined".equals(a.status) && a.passphrase != null && a.passphrase.equals(current))
 				{
@@ -369,7 +369,7 @@ public class BoardController
 						shown.add(a);
 						if ("pending".equals(a.status) && seenApplicants.add(a.id))
 						{
-							game.notifyPlayer(a.name + " applied to your raid party.");
+							notify("notifyApplied", a.name + " applied to your raid party.");
 						}
 						lookUpKc(a, mine.raid);
 					}
@@ -747,15 +747,15 @@ public class BoardController
 		ui.execute(() ->
 		{
 			final Listing mine = state.myListing;
-			if (mine != null && mine.raid.equals(raid))
+			if (mine != null && mine.raid.equals(raid) && game.option("closeOnRaidStart"))
 			{
 				closeListing(true);
-				game.notifyPlayer("Your raid has started, so your ForgeBingo Raid Finder listing was taken down.");
+				notify("notifyListing", "Your raid has started, so your ForgeBingo Raid Finder listing was taken down.");
 			}
 			int withdrawn = 0;
 			for (Application a : new java.util.ArrayList<>(state.myApplications.values()))
 			{
-				if (!state.joined.contains(a.listingId) && ("pending".equals(a.status) || "accepted".equals(a.status)))
+				if (game.option("withdrawOnRaidStart") && !state.joined.contains(a.listingId) && ("pending".equals(a.status) || "accepted".equals(a.status)))
 				{
 					withdrawQuietly(a.listingId, a);
 					withdrawn++;
@@ -763,7 +763,7 @@ public class BoardController
 			}
 			if (withdrawn > 0)
 			{
-				game.notifyPlayer("Your raid has started, so your " + (withdrawn == 1 ? "other application was" : withdrawn + " other applications were")
+				notify("notifyListing", "Your raid has started, so your " + (withdrawn == 1 ? "other application was" : withdrawn + " other applications were")
 					+ " withdrawn.");
 			}
 			changed();
@@ -789,13 +789,13 @@ public class BoardController
 		int turnedAway = 0;
 		for (Application a : new java.util.ArrayList<>(state.applicants))
 		{
-			if ("pending".equals(a.status))
+			if ("pending".equals(a.status) && game.option("turnAwayWhenFull"))
 			{
 				decide(a, false);
 				turnedAway++;
 			}
 		}
-		game.notifyPlayer("Your raid party is full, so it is off the board" + (turnedAway > 0 ? " and " + turnedAway
+		notify("notifyListing", "Your raid party is full, so it is off the board" + (turnedAway > 0 ? " and " + turnedAway
 			+ (turnedAway == 1 ? " waiting player was" : " waiting players were") + " turned away." : "."));
 	}
 
@@ -899,7 +899,7 @@ public class BoardController
 			}
 			if (com.forgebingo.raidfinder.core.Alerts.any(state.alerts, l))
 			{
-				game.notifyPlayer("New " + RAID_NAMES.getOrDefault(l.raid, l.raid) + " party: " + l.leader + ", " + l.members + "/" + l.size
+				notify("notifyAlerts", "New " + RAID_NAMES.getOrDefault(l.raid, l.raid) + " party: " + l.leader + ", " + l.members + "/" + l.size
 					+ ", world " + l.world + (l.region == null || l.region.isEmpty() ? "" : " (" + l.region + ")") + ".");
 			}
 		}
@@ -1085,6 +1085,15 @@ public class BoardController
 			final JsonObject body = api.action("close");
 			body.addProperty("listingId", mine.id);
 			api.call(body, JsonObject.class, x -> { }, x -> { });
+		}
+	}
+
+	/** A notification, unless the player turned that kind off in the settings. */
+	private void notify(String setting, String message)
+	{
+		if (game.option(setting))
+		{
+			game.notifyPlayer(message);
 		}
 	}
 

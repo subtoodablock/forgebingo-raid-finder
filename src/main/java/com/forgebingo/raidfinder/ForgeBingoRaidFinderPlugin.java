@@ -193,6 +193,9 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 	private Instant lastLogout;
 
 	private NavigationButton navButton;
+	/** Whether the sidebar icon is showing; it can be set to show only while in a party. */
+	private boolean navShown;
+	private com.forgebingo.raidfinder.ui.PartyReminderOverlay reminderOverlay;
 	private FinderPanel panel;
 	private BoardPanel boardPanel;
 	private PartyView partyView;
@@ -258,6 +261,30 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 			public boolean displayPlayerWorlds()
 			{
 				return config.displayPlayerWorlds();
+			}
+
+			@Override
+			public boolean showPartyControls()
+			{
+				return config.showPartyControls();
+			}
+
+			@Override
+			public boolean showPartyPassphrase()
+			{
+				return config.showPartyPassphrase();
+			}
+
+			@Override
+			public boolean showRequirementTicks()
+			{
+				return config.showRequirementTicks();
+			}
+
+			@Override
+			public boolean showRaidStats()
+			{
+				return config.showRaidStats();
 			}
 		};
 		final ItemIcons icons = this::applyItemIcon;
@@ -332,7 +359,11 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 			.priority(7)
 			.panel(panel)
 			.build();
-		clientToolbar.addNavigation(navButton);
+		updateNavButton();
+		reminderOverlay = new com.forgebingo.raidfinder.ui.PartyReminderOverlay(
+			() -> config.partyReminder() && !isInParty() && client.getGameState() == GameState.LOGGED_IN);
+		overlayManager.add(reminderOverlay);
+		pingOverlay.setSeconds(config.pingSeconds());
 
 		wsClient.registerMessage(RpfBatchedChange.class);
 		wsClient.registerMessage(com.forgebingo.raidfinder.ping.RpfTilePing.class);
@@ -384,6 +415,8 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 		}
 
 		clientToolbar.removeNavigation(navButton);
+		navShown = false;
+		overlayManager.remove(reminderOverlay);
 		partyMembers.clear();
 		wsClient.unregisterMessage(RpfBatchedChange.class);
 		wsClient.unregisterMessage(com.forgebingo.raidfinder.ping.RpfTilePing.class);
@@ -440,12 +473,59 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 			case "displayPlayerWorlds":
 				SwingUtilities.invokeLater(partyView::updateDisplayPlayerWorlds);
 				break;
+			case "showPartyControls":
+			case "showPartyPassphrase":
+				SwingUtilities.invokeLater(partyView::updateParty);
+				break;
+			case "showRequirementTicks":
+			case "showRaidStats":
+				SwingUtilities.invokeLater(partyView::refreshTags);
+				break;
+			case "shareRaidStats":
+				clientThread.invoke(() -> lastSentStats = null);
+				break;
+			case "alwaysShowIcon":
+				updateNavButton();
+				break;
+			case "pingSeconds":
+				pingOverlay.setSeconds(config.pingSeconds());
+				break;
+			case "rememberBankItems":
+				if (!config.rememberBankItems())
+				{
+					configManager.unsetRSProfileConfiguration(ForgeBingoRaidFinderConfig.GROUP, KEY_BANK);
+				}
+				break;
 			default:
 				break;
 		}
 	}
 
 	// ---------------------------------------------------------------- Board bridge
+
+	@Override
+	public boolean option(String key)
+	{
+		return !"false".equals(configManager.getConfiguration(ForgeBingoRaidFinderConfig.GROUP, key));
+	}
+
+	/** Shows the sidebar icon always, or only while in a party, as the settings say. */
+	private void updateNavButton()
+	{
+		SwingUtilities.invokeLater(() ->
+		{
+			final boolean show = config.alwaysShowIcon() || isInParty();
+			if (show && !navShown)
+			{
+				clientToolbar.addNavigation(navButton);
+			}
+			else if (!show && navShown)
+			{
+				clientToolbar.removeNavigation(navButton);
+			}
+			navShown = show;
+		});
+	}
 
 	@Override
 	public void snapshot(Consumer<Snapshot> out)
@@ -567,6 +647,10 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 
 	private int[] bankItems()
 	{
+		if (!config.rememberBankItems())
+		{
+			return new int[0];
+		}
 		final String raw = configManager.getRSProfileConfiguration(ForgeBingoRaidFinderConfig.GROUP, KEY_BANK);
 		if (raw == null || raw.isEmpty())
 		{
@@ -582,7 +666,7 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 	@Subscribe
 	public void onItemContainerChanged(ItemContainerChanged event)
 	{
-		if (event.getContainerId() != InventoryID.BANK)
+		if (event.getContainerId() != InventoryID.BANK || !config.rememberBankItems())
 		{
 			return;
 		}
@@ -668,9 +752,11 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 	private void sendRaidStats()
 	{
 		final int size = Math.max(1, partyService.getMembers().size());
-		final Map<String, Integer> kc = com.forgebingo.raidfinder.party.RaidStatKeys.killCounts(
+		// Not sharing: send nothing, which clears this player's line on everyone's cards.
+		final boolean share = config.shareRaidStats();
+		final Map<String, Integer> kc = !share ? new HashMap<>() : com.forgebingo.raidfinder.party.RaidStatKeys.killCounts(
 			name -> configManager.getRSProfileConfiguration("killcount", name, Integer.class));
-		final Map<String, Double> pb = com.forgebingo.raidfinder.party.RaidStatKeys.personalBests(size,
+		final Map<String, Double> pb = !share ? new HashMap<>() : com.forgebingo.raidfinder.party.RaidStatKeys.personalBests(size,
 			name -> configManager.getRSProfileConfiguration("personalbest", name, Double.class));
 		final com.forgebingo.raidfinder.party.data.events.RpfRaidStats stats = new com.forgebingo.raidfinder.party.data.events.RpfRaidStats(kc, pb, size);
 		if (lastSentStats != null && lastSentStats.getKc().equals(kc) && lastSentStats.getPb().equals(pb) && lastSentStats.getSize() == size)
@@ -914,6 +1000,7 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 			partyView.renderSidebar();
 		});
 
+		updateNavButton();
 		if (!isInParty())
 		{
 			board.partyEnded();
