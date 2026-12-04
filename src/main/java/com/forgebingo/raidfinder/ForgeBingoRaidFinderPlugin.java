@@ -211,6 +211,13 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 	private static final String COX_START = "The raid has begun!";
 	/** Theatre of Blood party status: 2 while inside the raid. */
 	private static final int TOB_INSIDE = 2;
+	/**
+	 * Tombs of Amascut: the map regions of the raid itself, from the Nexus to the Tomb
+	 * (as the Tombs of Amascut hub plugin lists them). The Nexus is where the party
+	 * lands when the raid starts; the outside lobby is not on this list.
+	 */
+	private static final java.util.Set<Integer> TOA_REGIONS = java.util.Collections.unmodifiableSet(new java.util.HashSet<>(
+		java.util.Arrays.asList(14160, 15698, 15700, 14162, 14164, 15186, 15188, 14674, 14676, 15184, 15696, 14672)));
 
 	@Provides
 	ForgeBingoRaidFinderConfig provideConfig(ConfigManager configManager)
@@ -660,6 +667,33 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 		if (COX_START.equals(Text.removeTags(event.getMessage())))
 		{
 			board.raidStarted("COX");
+		}
+	}
+
+	/**
+	 * Tombs of Amascut has no start message, so it has started once the player is in
+	 * one of its rooms. Checked after every map load, in or out of a RuneLite party.
+	 */
+	@Subscribe
+	public void onMapLoaded(GameStateChanged event)
+	{
+		if (event.getGameState() != GameState.LOGGED_IN || client.getLocalPlayer() == null)
+		{
+			return;
+		}
+		final boolean instance = client.getTopLevelWorldView().isInstance();
+		final int region = instance
+			? net.runelite.api.coords.WorldPoint.fromLocalInstance(client, client.getLocalPlayer().getLocalLocation()).getRegionID()
+			: client.getLocalPlayer().getWorldLocation().getRegionID();
+		if (TOA_REGIONS.contains(region))
+		{
+			board.raidStarted("TOA");
+		}
+		else if (instance && board.leadsRaid("TFA"))
+		{
+			// The Fractured Archive is too new to have a known start signal. Record where
+			// its leaders go, so the in-game test can find the raid's map region.
+			log.info("Raid Finder: TFA leader entered an instance, template region {}", region);
 		}
 	}
 

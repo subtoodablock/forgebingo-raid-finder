@@ -691,6 +691,13 @@ public class BoardController
 		});
 	}
 
+	/** Whether the player has a listing up for this raid. Safe to call from any thread. */
+	public boolean leadsRaid(String raid)
+	{
+		final Listing mine = state.myListing;
+		return mine != null && raid.equals(mine.raid);
+	}
+
 	public int gameRaidLevel()
 	{
 		return game.toaRaidLevel();
