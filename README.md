@@ -1,10 +1,11 @@
 # ForgeBingo Raid Finder
 
-A RuneLite plugin with a bulletin board for raid groups (Chambers of Xeric,
-Theatre of Blood, Tombs of Amascut) and live party member cards.
+A RuneLite plugin by ForgeBingo: a party panel (live gear, inventory, prayers,
+stats and tile pings) plus an opt-in bulletin board for finding raid groups
+(Chambers of Xeric, Theatre of Blood, Tombs of Amascut, The Fractured Archive).
 
-Status: working against a local test server. Not on the Plugin Hub. No real
-server yet. The plan is in `D:\AGENTS\forgebingo\docs\PLAN_RAID_PARTY_FINDER.md`.
+Status: in development. The board runs against a local test server; the real
+server is not up yet. Not on the Plugin Hub yet.
 
 ## What it does
 
