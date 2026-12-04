@@ -1,4 +1,4 @@
-# Draws the plugin icon: the ForgeBingo blood drop in front of the Soulreaper axe,
+# Draws the plugin icon: the ForgeBingo blood drop in front of two crossed swords,
 # as 15x15 pixel art (an odd size, so the 7-wide drop sits exactly on the centre line), then saves it at whole-number scales (no blurring).
 #   powershell -File scripts/draw-icon.ps1
 Add-Type -AssemblyName System.Drawing
@@ -9,35 +9,17 @@ for ($y = 0; $y -lt $N; $y++) { for ($x = 0; $x -lt $N; $x++) { $grid[$x, $y] = 
 
 function Set-Px($x, $y, $c) { if ($x -ge 0 -and $y -ge 0 -and $x -lt $N -and $y -lt $N) { $grid[$x, $y] = $c } }
 
-# Behind the drop: the Soulreaper axe, drawn from scratch in the game's spirit (not
-# copied from its sprite). Its big pale crescent blade, with the eye in it, sits in
-# the top-right corner where the drop does not cover it; the hooked back spike
-# points up-left; the purple haft runs behind the drop to a green grip and pommel.
-#   B blade  A blade by the haft  E eye  S back spike  M metal cap
-#   V purple haft  N green grip  O dark green pommel
-# (Colour letters must differ by more than case: PowerShell tables ignore case.)
-$axe = @(
-  '...............',
-  '.........SS.M..',
-  '........S..VAB.',
-  '..........VABB.',
-  '.........VABEB.',
-  '........VABBBB.',
-  '.......V..BBBB.',
-  '......V....BBB.',
-  '.....V......BB.',
-  '....V........B.',
-  '...V...........',
-  '..N............',
-  '.N.............',
-  'O..............',
-  '...............'
-)
-for ($y = 0; $y -lt $axe.Count; $y++) {
-  for ($x = 0; $x -lt $axe[$y].Length; $x++) {
-    $ch = $axe[$y][$x]
-    if ($ch -ne '.') { Set-Px $x $y $ch }
+# Two swords, blades up: one from the top-left corner down to its hilt at the
+# bottom-right, the other mirrored.
+foreach ($mirror in @($false, $true)) {
+  function X($v) { if ($mirror) { return 14 - $v } else { return $v } }
+  for ($i = 1; $i -le 9; $i++) {
+    Set-Px (X $i) $i 'S'                         # blade edge, light
+    if ($i -gt 1) { Set-Px (X ($i - 1)) $i 'Z' }  # blade back, shaded
   }
+  Set-Px (X 11) 9 'G'; Set-Px (X 10) 10 'Y'; Set-Px (X 9) 11 'G'    # cross guard
+  Set-Px (X 11) 11 'B'; Set-Px (X 12) 12 'B'                          # grip
+  Set-Px (X 13) 13 'G'                                                # pommel
 }
 
 # The ForgeBingo blood drop, exactly as in apps/web/public/brand/logo/blood-drop.svg.
@@ -62,7 +44,7 @@ for ($r = 0; $r -lt $drop.Count; $r++) {
   }
 }
 
-# A black outline around the axe, so it reads on the dark sidebar.
+# A black outline around the swords, so they read on the dark sidebar.
 $outline = @()
 for ($y = 0; $y -lt $N; $y++) {
   for ($x = 0; $x -lt $N; $x++) {
@@ -77,8 +59,7 @@ foreach ($p in $outline) { $grid[$p[0], $p[1]] = 'K' }
 
 $colors = @{
   'K' = '#000000'; 'R' = '#be2633'; 'L' = '#e15644'; 'H' = '#efa686'; 'D' = '#752847'
-  'B' = '#e2deef'; 'A' = '#9a93b6'; 'E' = '#3a2552'; 'S' = '#b8b2cc'; 'M' = '#d8d4e6'
-  'V' = '#7452a8'; 'N' = '#4caf72'; 'O' = '#2e7a4a'
+  'S' = '#e4e8ec'; 'Z' = '#8a939c'; 'G' = '#e0a83a'; 'Y' = '#9a6414'; 'B' = '#6b3e1f'
 }
 
 # $canvas: the image size in pixels; the art sits in its top-left corner.
