@@ -1,0 +1,776 @@
+package com.forgebingo.raidfinder.board;
+
+import com.google.gson.JsonObject;
+import com.forgebingo.raidfinder.core.BoardApi;
+import com.forgebingo.raidfinder.core.Models.Application;
+import com.forgebingo.raidfinder.core.Models.ApplicationReply;
+import com.forgebingo.raidfinder.core.Models.ApplicationsReply;
+import com.forgebingo.raidfinder.core.Models.Catalog;
+import com.forgebingo.raidfinder.core.Models.Gear;
+import com.forgebingo.raidfinder.core.Models.Listing;
+import com.forgebingo.raidfinder.core.Models.ListingReply;
+import com.forgebingo.raidfinder.core.Models.ListingsReply;
+import com.forgebingo.raidfinder.core.Models.Post;
+import com.forgebingo.raidfinder.core.TagChecker;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Executor;
+import java.util.function.Consumer;
+
+/**
+ * Runs the board: polls the server, and carries out what the player clicks.
+ * All state changes happen on the UI executor (the Swing thread in the client).
+ */
+public class BoardController
+{
+	private static final long LIST_EVERY_MS = 15_000;
+	private static final long STATUS_EVERY_MS = 10_000;
+	private static final long HEARTBEAT_SEEN_MS = 10_000;
+	private static final long HEARTBEAT_HIDDEN_MS = 30_000;
+
+	private final BoardApi api;
+	private final GameBridge game;
+	private final Executor ui;
+	private final BoardState state = new BoardState();
+
+	private Runnable onChange = () -> { };
+	private Runnable onJoined = () -> { };
+	private boolean visible;
+	private boolean catalogAsked;
+	private boolean kcAsked;
+	private long lastList;
+	private long lastStatus;
+	private long lastHeartbeat;
+	private final java.util.Set<String> seenApplicants = new java.util.HashSet<>();
+	/** Applicants whose kill count has been asked for. */
+	private final java.util.Set<String> kcLookedUp = new java.util.HashSet<>();
+
+	static final String KEY_LAST_LISTING = "lastListing";
+	static final String KEY_HIDDEN = "hiddenPlayers";
+	static final String KEY_PRESETS = "presets";
+	static final String KEY_LAST_BY_RAID = "lastByRaid";
+	static final int MAX_PRESETS = 20;
+
+	public BoardController(BoardApi api, GameBridge game, Executor ui)
+	{
+		this.api = api;
+		this.game = game;
+		this.ui = ui;
+		reloadHidden();
+		final String saved = game.load(KEY_LAST_LISTING);
+		if (saved != null && !saved.isEmpty())
+		{
+			try
+			{
+				state.savedListing = api.gson().fromJson(saved, Post.class);
+			}
+			catch (RuntimeException e)
+			{
+				game.save(KEY_LAST_LISTING, "");
+			}
+		}
+	}
+
+	public BoardState state()
+	{
+		return state;
+	}
+
+	/** Called after every state change so the panel can redraw. */
+	public void onChange(Runnable r)
+	{
+		this.onChange = r;
+	}
+
+	/** Called after the player joins a party through the board. */
+	public void onJoined(Runnable r)
+	{
+		this.onJoined = r;
+	}
+
+	public void setOptedIn(boolean optedIn)
+	{
+		ui.execute(() ->
+		{
+			state.optedIn = optedIn;
+			if (!optedIn)
+			{
+				state.listings.clear();
+				state.message = "";
+			}
+			lastList = 0;
+			changed();
+		});
+	}
+
+	public void setVisible(boolean visible)
+	{
+		this.visible = visible;
+		if (visible)
+		{
+			lastList = 0;
+		}
+	}
+
+	/** Called every few seconds from a background timer. */
+	public void tick()
+	{
+		ui.execute(() -> tickOnUi(System.currentTimeMillis()));
+	}
+
+	private void tickOnUi(long now)
+	{
+		if (!state.optedIn)
+		{
+			return;
+		}
+		if (state.catalog == null && !catalogAsked)
+		{
+			catalogAsked = true;
+			api.call(api.action("tags"), Catalog.class,
+				c -> ui.execute(() ->
+				{
+					state.catalog = c;
+					changed();
+				}),
+				e -> ui.execute(() ->
+				{
+					catalogAsked = false;
+					say(e);
+				}));
+		}
+		if (state.myListing != null && now - lastHeartbeat >= (visible ? HEARTBEAT_SEEN_MS : HEARTBEAT_HIDDEN_MS))
+		{
+			lastHeartbeat = now;
+			heartbeat();
+		}
+		if (hasOpenApplication() && now - lastStatus >= STATUS_EVERY_MS)
+		{
+			lastStatus = now;
+			refreshStatus();
+		}
+		if (visible && now - lastList >= LIST_EVERY_MS)
+		{
+			lastList = now;
+			refreshMe();
+			refreshList();
+		}
+	}
+
+	private boolean hasOpenApplication()
+	{
+		for (Application a : state.myApplications.values())
+		{
+			if ("pending".equals(a.status) || "accepted".equals(a.status) || "joined".equals(a.status))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	public void setRaidFilter(String raid)
+	{
+		state.raidFilter = raid == null ? "" : raid;
+		refreshList();
+	}
+
+	public void refresh()
+	{
+		refreshMe();
+		refreshList();
+		refreshStatus();
+	}
+
+	private void refreshMe()
+	{
+		game.snapshot(s -> ui.execute(() ->
+		{
+			state.loggedIn = s.loggedIn;
+			state.myGear = s.loggedIn ? s.gear : null;
+			state.myWorld = s.loggedIn ? s.world : 0;
+			if (s.loggedIn && !kcAsked)
+			{
+				kcAsked = true;
+				game.killCounts(s.name, kc -> ui.execute(() ->
+				{
+					state.myKc = new HashMap<>(kc);
+					changed();
+				}));
+			}
+			changed();
+		}));
+	}
+
+	private void refreshList()
+	{
+		final JsonObject body = api.action("list");
+		if (!state.raidFilter.isEmpty())
+		{
+			body.addProperty("raid", state.raidFilter);
+		}
+		api.call(body, ListingsReply.class, r -> ui.execute(() ->
+		{
+			state.listings = r.listings;
+			for (Listing l : r.listings)
+			{
+				// A listing of ours we no longer hold (the client was restarted) has no
+				// party behind it any more, so take it down.
+				if (l.mine && (state.myListing == null || !state.myListing.id.equals(l.id)))
+				{
+					final JsonObject close = api.action("close");
+					close.addProperty("listingId", l.id);
+					api.call(close, JsonObject.class, x -> { }, x -> { });
+				}
+				if (l.myApplication != null && !state.myApplications.containsKey(l.id))
+				{
+					lastStatus = 0; // we have an application we do not know about yet
+					final Application a = new Application();
+					a.listingId = l.id;
+					a.status = l.myApplication;
+					a.listing = l;
+					state.myApplications.put(l.id, a);
+				}
+			}
+			state.listings.removeIf(l -> l.mine || state.isHidden(l.leader));
+			if (BoardApi.UNREACHABLE.equals(state.message) || BoardApi.NO_SERVER.equals(state.message))
+			{
+				state.message = "";
+			}
+			changed();
+		}), this::sayLater);
+	}
+
+	private void refreshStatus()
+	{
+		api.call(api.action("status"), ApplicationsReply.class, r -> ui.execute(() ->
+		{
+			final Map<String, Application> next = new HashMap<>();
+			for (Application a : r.applications)
+			{
+				next.put(a.listingId, a);
+				final Application before = state.myApplications.get(a.listingId);
+				final String was = before == null ? null : before.status;
+				final String who = a.listing == null ? "the leader" : a.listing.leader;
+				if ("accepted".equals(a.status) && "pending".equals(was))
+				{
+					game.notifyPlayer(who + " accepted you into their raid party.");
+				}
+				if ("kicked".equals(a.status) && !"kicked".equals(was))
+				{
+					if (state.joined.remove(a.listingId))
+					{
+						game.leaveParty();
+					}
+					game.notifyPlayer(who + " removed you from their raid party.");
+				}
+			}
+			state.myApplications = next;
+			state.joined.retainAll(next.keySet());
+			changed();
+		}), this::sayLater);
+	}
+
+	private void heartbeat()
+	{
+		final Listing mine = state.myListing;
+		if (mine == null)
+		{
+			return;
+		}
+		game.snapshot(s ->
+		{
+			final JsonObject body = api.action("heartbeat");
+			body.addProperty("listingId", mine.id);
+			body.addProperty("members", game.partySize());
+			api.call(body, ListingReply.class, r -> ui.execute(() ->
+			{
+				if (state.myListing != null && state.myListing.id.equals(mine.id))
+				{
+					state.myListing = r.listing;
+					final java.util.List<Application> shown = new java.util.ArrayList<>();
+					for (Application a : r.applications)
+					{
+						if (state.isHidden(a.name))
+						{
+							// Someone the leader hid: turn them away without showing them.
+							if ("pending".equals(a.status) && seenApplicants.add(a.id))
+							{
+								decide(a, false);
+							}
+							continue;
+						}
+						shown.add(a);
+						if ("pending".equals(a.status) && seenApplicants.add(a.id))
+						{
+							game.notifyPlayer(a.name + " applied to your raid party.");
+						}
+						lookUpKc(a, mine.raid);
+					}
+					state.applicants = shown;
+					changed();
+				}
+			}), e -> ui.execute(() ->
+			{
+				if (e.contains("closed"))
+				{
+					state.myListing = null;
+					state.applicants.clear();
+				}
+				say(e);
+			}));
+		});
+	}
+
+	public void post(Post post)
+	{
+		game.snapshot(s ->
+		{
+			if (!s.loggedIn)
+			{
+				sayLater("Log in to the game before posting.");
+				return;
+			}
+			final String passphrase = game.ensureParty();
+			if (passphrase == null || passphrase.isEmpty())
+			{
+				sayLater("Could not start a party. Try again.");
+				return;
+			}
+			if (post.world <= 0)
+			{
+				post.world = s.world;
+			}
+			final JsonObject body = api.gson().toJsonTree(post).getAsJsonObject();
+			body.addProperty("action", "create");
+			body.addProperty("leader", s.name);
+			body.add("gear", api.gson().toJsonTree(s.gear));
+			body.addProperty("passphrase", passphrase);
+			api.call(body, ListingReply.class, r -> ui.execute(() ->
+			{
+				state.myListing = r.listing;
+				state.applicants.clear();
+				state.applicantKc.clear();
+				state.message = "";
+				state.savedListing = null;
+				game.save(KEY_LAST_LISTING, api.gson().toJson(post));
+				rememberLast(post);
+				lastHeartbeat = System.currentTimeMillis();
+				changed();
+			}), this::sayLater);
+		});
+	}
+
+	public List<String> scoutedLayout()
+	{
+		return game.scoutedLayout();
+	}
+
+	/** The leader takes the listing down. It is not offered again after a restart. */
+	public void closeListing()
+	{
+		game.save(KEY_LAST_LISTING, "");
+		final Listing mine = state.myListing;
+		if (mine == null)
+		{
+			return;
+		}
+		state.myListing = null;
+		state.applicants.clear();
+		changed();
+		final JsonObject body = api.action("close");
+		body.addProperty("listingId", mine.id);
+		api.call(body, JsonObject.class, x -> { }, this::sayLater);
+	}
+
+	/**
+	 * Applies with the player's items and, when the party has roles, the role they picked.
+	 * No kill count is sent: the leader looks it up from the hiscores.
+	 */
+	public void apply(Listing listing, String role)
+	{
+		game.snapshot(s ->
+		{
+			if (!s.loggedIn)
+			{
+				sayLater("Log in to the game before applying.");
+				return;
+			}
+			final JsonObject body = api.action("apply");
+			body.addProperty("listingId", listing.id);
+			body.addProperty("name", s.name);
+			if (role != null)
+			{
+				body.addProperty("role", role);
+			}
+			body.add("gear", api.gson().toJsonTree(s.gear));
+			api.call(body, ApplicationReply.class, r -> ui.execute(() ->
+			{
+				r.application.listing = listing;
+				state.myApplications.put(listing.id, r.application);
+				state.message = "";
+				changed();
+			}), this::sayLater);
+		});
+	}
+
+	/** The leader's own hiscores lookup of an applicant's kill count for the raid. */
+	private void lookUpKc(Application a, String raid)
+	{
+		if (!kcLookedUp.add(a.id))
+		{
+			return;
+		}
+		game.killCounts(a.name, kc -> ui.execute(() ->
+		{
+			final Integer v = kc.get(raid);
+			state.applicantKc.put(a.id, v == null ? -1 : v);
+			changed();
+		}));
+	}
+
+	/** Stops showing a player's parties and applications. Undo it in the plugin's settings. */
+	public void hide(String name)
+	{
+		if (name == null || name.isEmpty())
+		{
+			return;
+		}
+		state.hidden.add(name.toLowerCase());
+		game.save(KEY_HIDDEN, String.join(",", new java.util.TreeSet<>(state.hidden)));
+		for (Application a : new java.util.ArrayList<>(state.applicants))
+		{
+			if (name.equalsIgnoreCase(a.name))
+			{
+				if ("pending".equals(a.status))
+				{
+					decide(a, false);
+				}
+				else
+				{
+					kick(a);
+				}
+			}
+		}
+		state.listings.removeIf(l -> state.isHidden(l.leader));
+		changed();
+	}
+
+	/** Reads the hidden list again, after the player edits it in the settings. */
+	public void reloadHidden()
+	{
+		final String raw = game.load(KEY_HIDDEN);
+		final java.util.Set<String> next = new java.util.HashSet<>();
+		if (raw != null)
+		{
+			for (String n : raw.split(","))
+			{
+				if (!n.trim().isEmpty())
+				{
+					next.add(n.trim().toLowerCase());
+				}
+			}
+		}
+		ui.execute(() ->
+		{
+			state.hidden = next;
+			lastList = 0;
+			changed();
+		});
+	}
+
+	// ---------------------------------------------------------------- presets
+
+	/** Saved presets, in the order they were made. */
+	public java.util.List<com.forgebingo.raidfinder.core.Models.Preset> presets()
+	{
+		final String raw = game.load(KEY_PRESETS);
+		if (raw == null || raw.isEmpty())
+		{
+			return new java.util.ArrayList<>();
+		}
+		try
+		{
+			final com.forgebingo.raidfinder.core.Models.Preset[] list = api.gson().fromJson(raw, com.forgebingo.raidfinder.core.Models.Preset[].class);
+			final java.util.List<com.forgebingo.raidfinder.core.Models.Preset> out = new java.util.ArrayList<>();
+			for (com.forgebingo.raidfinder.core.Models.Preset p : list)
+			{
+				if (p != null && p.name != null && p.post != null && p.post.raid != null)
+				{
+					out.add(p);
+				}
+			}
+			return out;
+		}
+		catch (RuntimeException e)
+		{
+			return new java.util.ArrayList<>();
+		}
+	}
+
+	/** Saves the settings under a name. The same name replaces the old one. False when there are too many. */
+	public boolean savePreset(String name, Post post)
+	{
+		final java.util.List<com.forgebingo.raidfinder.core.Models.Preset> list = presets();
+		list.removeIf(p -> p.name.equalsIgnoreCase(name));
+		if (list.size() >= MAX_PRESETS)
+		{
+			return false;
+		}
+		final com.forgebingo.raidfinder.core.Models.Preset p = new com.forgebingo.raidfinder.core.Models.Preset();
+		p.name = name;
+		p.post = withoutLayout(post);
+		list.add(p);
+		game.save(KEY_PRESETS, api.gson().toJson(list));
+		changed();
+		return true;
+	}
+
+	public void deletePreset(String name)
+	{
+		final java.util.List<com.forgebingo.raidfinder.core.Models.Preset> list = presets();
+		list.removeIf(p -> p.name.equalsIgnoreCase(name));
+		game.save(KEY_PRESETS, list.isEmpty() ? "" : api.gson().toJson(list));
+		changed();
+	}
+
+	/** The settings last posted for a raid, or null. Used to fill in Make party. */
+	public Post lastFor(String raid)
+	{
+		return lastByRaid().get(raid);
+	}
+
+	private Map<String, Post> lastByRaid()
+	{
+		final String raw = game.load(KEY_LAST_BY_RAID);
+		final Map<String, Post> out = new HashMap<>();
+		if (raw == null || raw.isEmpty())
+		{
+			return out;
+		}
+		try
+		{
+			final com.google.gson.JsonObject o = api.gson().fromJson(raw, com.google.gson.JsonObject.class);
+			for (String raid : o.keySet())
+			{
+				out.put(raid, api.gson().fromJson(o.get(raid), Post.class));
+			}
+		}
+		catch (RuntimeException e)
+		{
+			// Unreadable: start fresh.
+		}
+		return out;
+	}
+
+	private void rememberLast(Post post)
+	{
+		final Map<String, Post> all = lastByRaid();
+		all.put(post.raid, withoutLayout(post));
+		game.save(KEY_LAST_BY_RAID, api.gson().toJson(all));
+	}
+
+	/** A Chambers layout belongs to one scouted raid, so it is never kept for next time. */
+	private Post withoutLayout(Post post)
+	{
+		final Post copy = api.gson().fromJson(api.gson().toJson(post), Post.class);
+		copy.layout = new java.util.ArrayList<>();
+		return copy;
+	}
+
+	/** Puts back up the listing that was taken down when RuneLite closed. */
+	public void repostSaved()
+	{
+		final Post saved = state.savedListing;
+		if (saved != null)
+		{
+			post(saved);
+		}
+	}
+
+	public void forgetSaved()
+	{
+		state.savedListing = null;
+		game.save(KEY_LAST_LISTING, "");
+		changed();
+	}
+
+	/** The leader's raid has begun, so nobody else can join: take the listing down. */
+	public void raidStarted(String raid)
+	{
+		ui.execute(() ->
+		{
+			final Listing mine = state.myListing;
+			if (mine != null && mine.raid.equals(raid))
+			{
+				closeListing();
+				game.notifyPlayer("Your raid has started, so your ForgeBingo Raid Finder listing was taken down.");
+			}
+		});
+	}
+
+	public int gameRaidLevel()
+	{
+		return game.toaRaidLevel();
+	}
+
+	/** Item ids worth remembering from the bank. Safe to call from any thread. */
+	public java.util.Set<Integer> tagItemIds()
+	{
+		final Catalog c = state.catalog;
+		return c == null ? java.util.Collections.emptySet() : TagChecker.itemIds(c.tags);
+	}
+
+	public void withdraw(Listing listing)
+	{
+		final Application a = state.myApplications.remove(listing.id);
+		state.joined.remove(listing.id);
+		changed();
+		if (a == null || a.id == null)
+		{
+			return;
+		}
+		final JsonObject body = api.action("withdraw");
+		body.addProperty("applicationId", a.id);
+		api.call(body, JsonObject.class, x -> { }, this::sayLater);
+	}
+
+	public void decide(Application application, boolean accept)
+	{
+		final JsonObject body = api.action("decide");
+		body.addProperty("applicationId", application.id);
+		body.addProperty("accept", accept);
+		api.call(body, ApplicationReply.class, r -> ui.execute(() ->
+		{
+			if (accept)
+			{
+				application.status = "accepted";
+			}
+			else
+			{
+				state.applicants.remove(application);
+			}
+			changed();
+		}), e -> ui.execute(() ->
+		{
+			// Most often: that role was taken meanwhile.
+			say(e);
+			lastHeartbeat = 0;
+		}));
+	}
+
+	/** The leader removes someone they accepted. Their plugin leaves the party when it next checks in. */
+	public void kick(Application application)
+	{
+		state.applicants.remove(application);
+		changed();
+		final JsonObject body = api.action("kick");
+		body.addProperty("applicationId", application.id);
+		api.call(body, ApplicationReply.class, x -> ui.execute(() -> lastHeartbeat = 0), this::sayLater);
+	}
+
+	/** The one click that puts an accepted player into the leader's party. */
+	public void joinParty(Listing listing)
+	{
+		final Application a = state.myApplications.get(listing.id);
+		if (a == null || a.passphrase == null || a.passphrase.isEmpty())
+		{
+			say("Waiting for the party details. Try again in a moment.");
+			lastStatus = 0;
+			return;
+		}
+		game.joinParty(a.passphrase);
+		state.joined.add(listing.id);
+		a.status = "joined";
+		final JsonObject body = api.action("joined");
+		body.addProperty("applicationId", a.id);
+		api.call(body, ApplicationReply.class, x -> { }, this::sayLater);
+		changed();
+		onJoined.run();
+	}
+
+	public void leaveParty()
+	{
+		game.leaveParty();
+		dropJoined();
+		if (state.myListing != null)
+		{
+			closeListing();
+		}
+		changed();
+	}
+
+	/** The party ended some other way (left from another plugin, or it was closed). */
+	public void partyEnded()
+	{
+		ui.execute(() ->
+		{
+			dropJoined();
+			if (state.myListing != null)
+			{
+				closeListing();
+			}
+			changed();
+		});
+	}
+
+	/** Leaves, on the board, every party joined through it, so its member list stays true. */
+	private void dropJoined()
+	{
+		for (String listingId : new java.util.ArrayList<>(state.joined))
+		{
+			final Application a = state.myApplications.remove(listingId);
+			if (a != null && a.id != null)
+			{
+				final JsonObject body = api.action("withdraw");
+				body.addProperty("applicationId", a.id);
+				api.call(body, JsonObject.class, x -> { }, x -> { });
+			}
+		}
+		state.joined.clear();
+	}
+
+	/** Takes the listing down without waiting for a reply, for when the plugin stops. */
+	public void shutDown()
+	{
+		final Listing mine = state.myListing;
+		if (mine != null)
+		{
+			final JsonObject body = api.action("close");
+			body.addProperty("listingId", mine.id);
+			api.call(body, JsonObject.class, x -> { }, x -> { });
+		}
+	}
+
+	private void say(String message)
+	{
+		state.message = message == null ? "" : message;
+		changed();
+	}
+
+	private void sayLater(String message)
+	{
+		ui.execute(() -> say(message));
+	}
+
+	private void changed()
+	{
+		onChange.run();
+	}
+
+	/** For tests and the preview: run a block against the state on the UI executor. */
+	public void edit(Consumer<BoardState> edit)
+	{
+		ui.execute(() ->
+		{
+			edit.accept(state);
+			changed();
+		});
+	}
+
+	public static Gear emptyGear()
+	{
+		return new Gear();
+	}
+}
