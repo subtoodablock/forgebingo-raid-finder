@@ -57,7 +57,7 @@ public class PanelPreview
 		}
 
 		final BoardApi api = new BoardApi(new OkHttpClient(), new Gson());
-		api.configure("http://127.0.0.1:8787/", "preview-token-for-" + name.toLowerCase() + "-0000");
+		api.configure(System.getProperty("rpf.server", "http://127.0.0.1:8787/"), "preview-token-for-" + name.toLowerCase() + "-0000");
 		final String[] party = {null};
 		final Map<String, String> saved = new HashMap<>();
 		final GameBridge game = new GameBridge()

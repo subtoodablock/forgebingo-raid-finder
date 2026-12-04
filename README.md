@@ -4,8 +4,8 @@ A RuneLite plugin by ForgeBingo: a party panel (live gear, inventory, prayers,
 stats and tile pings) plus an opt-in bulletin board for finding raid groups
 (Chambers of Xeric, Theatre of Blood, Tombs of Amascut, The Fractured Archive).
 
-Status: in development. The board runs against a local test server; the real
-server is not up yet. Not on the Plugin Hub yet.
+Status: in development. The board is live on the ForgeBingo server (its own
+separate area, apart from the bingo). Not on the Plugin Hub yet.
 
 ## What it does
 

@@ -24,10 +24,12 @@ import java.util.function.Consumer;
  */
 public class BoardController
 {
-	private static final long LIST_EVERY_MS = 15_000;
-	private static final long STATUS_EVERY_MS = 10_000;
-	private static final long HEARTBEAT_SEEN_MS = 10_000;
-	private static final long HEARTBEAT_HIDDEN_MS = 30_000;
+	// Gentle on purpose: the board shares its server allowance with the ForgeBingo plugin.
+	// The server hides a listing after 2 minutes without a check-in, so 45 s is safe.
+	private static final long LIST_EVERY_MS = 20_000;
+	private static final long STATUS_EVERY_MS = 15_000;
+	private static final long HEARTBEAT_SEEN_MS = 20_000;
+	private static final long HEARTBEAT_HIDDEN_MS = 45_000;
 
 	private final BoardApi api;
 	private final GameBridge game;

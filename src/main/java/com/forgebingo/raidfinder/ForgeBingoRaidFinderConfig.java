@@ -82,8 +82,8 @@ public interface ForgeBingoRaidFinderConfig extends Config
 	)
 	default String serverUrl()
 	{
-		// Test server (dev-server/server.mjs). Replace with the real address before release.
-		return "http://127.0.0.1:8787/";
+		// The ForgeBingo board. For local testing use dev-server/server.mjs at http://127.0.0.1:8787/
+		return "https://bkdhejyrltialyqjjnko.supabase.co/functions/v1/raid-finder-api";
 	}
 
 	@ConfigItem(
