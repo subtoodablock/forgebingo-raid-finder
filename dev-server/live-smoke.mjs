@@ -39,6 +39,17 @@ try {
   assert.equal(made.body.listing.region, 'US East');
   assert.equal(made.body.listing.passphrase, undefined, 'no passphrase on the board');
 
+  // The board is one shared copy, refreshed every few seconds: short listings, no gear.
+  await new Promise((r) => setTimeout(r, 6000));
+  const board = await call(alice, { action: 'list' });
+  const seen = board.body.listings.find((l) => l.id === listingId);
+  assert.ok(seen, 'the new listing is on the board');
+  assert.equal(seen.gear, undefined, 'no gear in the list');
+  assert.ok(!seen.mine && !seen.myApplication, 'the list is the same for everyone');
+  const opened = await call(alice, { action: 'listing', listingId });
+  assert.deepEqual(opened.body.listing.gear.worn, [22325], 'gear when a party is opened');
+  assert.equal((await call(alice, { action: 'listing', listingId: 'nope' })).status, 404);
+
   const app = await call(alice, { action: 'apply', listingId, name: 'SmokeAlice', role: 'mage', gear: { worn: [], inv: [] } });
   assert.equal(app.status, 200, JSON.stringify(app.body));
   const hb = await call(leader, { action: 'heartbeat', listingId, members: 1 });

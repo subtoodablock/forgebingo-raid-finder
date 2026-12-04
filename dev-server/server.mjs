@@ -179,14 +179,23 @@ const actions = {
     exclusiveGroups: EXCLUSIVE_GROUPS, requires: REQUIRES, worlds: WORLDS, roles: ROLES,
   }),
 
+  // Like the live board: one shared view (no caller details, no full parties, no gear).
   list: (b, token, now) => ({
     listings: [...listings.values()]
       .filter((l) => live(l, now) && (!b.raid || l.raid === b.raid))
       .sort((x, y) => y.createdAt - x.createdAt)
-      .map((l) => publicListing(l, token))
-      // A full party leaves the board until a place opens, except for its leader and applicants.
-      .filter((l) => !l.full || l.mine || l.myApplication),
+      .map((l) => publicListing(l, 'shared-board-view'))
+      // A full party leaves the board until a place opens; its members see it through "status".
+      .filter((l) => !l.full)
+      .map(({ gear, mine, myApplication, ...rest }) => rest),
   }),
+
+  // One party, with the leader's gear, when the plugin opens it.
+  listing: (b, token, now) => {
+    const l = listings.get(b.listingId);
+    if (!l || !live(l, now)) refuse(404, 'That listing has closed.');
+    return { listing: publicListing(l, 'shared-board-view') };
+  },
 
   create: (b, token, now) => {
     if (!RAIDS[b.raid]) refuse(400, 'Pick a raid.');

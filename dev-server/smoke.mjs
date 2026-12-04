@@ -31,7 +31,14 @@ assert.throws(() => handle({ action: 'apply', listingId: listing.id, name: '', g
 const a = handle({ action: 'apply', listingId: listing.id, name: 'Alice', gear, kc: 60 }, alice, t).application;
 const b = handle({ action: 'apply', listingId: listing.id, name: 'Bob', gear, kc: 3 }, bob, t).application;
 assert.equal(handle({ action: 'apply', listingId: listing.id, name: 'Alice', gear }, alice, t).application.id, a.id, 'applying twice is one application');
-assert.equal(handle({ action: 'list' }, alice, t).listings[0].myApplication, 'pending');
+// The board list is one shared view: no caller details and no gear; gear comes with 'listing'.
+const shared = handle({ action: 'list' }, alice, t).listings[0];
+assert.equal(shared.myApplication, undefined);
+assert.equal(shared.mine, undefined);
+assert.equal(shared.gear, undefined);
+assert.deepEqual(handle({ action: 'listing', listingId: listing.id }, alice, t).listing.gear.inv, [20997, -1, -1]);
+assert.throws(() => handle({ action: 'listing', listingId: 'nope' }, alice, t), /closed/);
+assert.equal(handle({ action: 'status' }, alice, t).applications[0].status, 'pending', 'applications come from status');
 
 let hb = handle({ action: 'heartbeat', listingId: listing.id, members: 1, world: 416 }, leader, t);
 assert.equal(hb.applications.length, 2);
@@ -83,8 +90,8 @@ assert.equal(handle({ action: 'status' }, alice, t).applications.length, 0);
   handle({ action: 'joined', applicationId: A.id }, alice, t);
   seen = handle({ action: 'list' }, 'someone-else-token-000', t).listings.find((x) => x.id === L.id);
   assert.equal(seen, undefined, 'a full party leaves the board');
-  assert.equal(handle({ action: 'list' }, leader, t).listings.find((x) => x.id === L.id).full, true, 'its leader still sees it');
-  assert.ok(handle({ action: 'list' }, bob, t).listings.find((x) => x.id === L.id), 'so do its applicants');
+  assert.equal(handle({ action: 'heartbeat', listingId: L.id, members: 1 }, leader, t).listing.full, true, 'its leader still sees it');
+  assert.ok(handle({ action: 'status' }, bob, t).applications.find((x) => x.listingId === L.id).listing, 'so do its applicants, through status');
   handle({ action: 'kick', applicationId: A.id }, leader, t);
   assert.ok(handle({ action: 'list' }, 'someone-else-token-000', t).listings.find((x) => x.id === L.id), 'back once a place opens');
   handle({ action: 'close', listingId: L.id }, leader, t);

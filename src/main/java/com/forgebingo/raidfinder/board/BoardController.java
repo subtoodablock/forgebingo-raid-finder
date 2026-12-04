@@ -136,6 +136,8 @@ public class BoardController
 		if (state.catalog == null && !catalogAsked)
 		{
 			catalogAsked = true;
+			// Applications made before a restart are only known to the server.
+			refreshStatus();
 			api.call(api.action("tags"), Catalog.class,
 				c -> ui.execute(() ->
 				{
@@ -231,28 +233,20 @@ public class BoardController
 		}
 		api.call(body, ListingsReply.class, r -> ui.execute(() ->
 		{
+			// The board is one shared list: it says nothing about the caller, and it
+			// leaves out gear (fetched when a party is opened) and full parties.
 			state.listings = r.listings;
-			for (Listing l : r.listings)
+			final String mineId = state.myListing == null ? null : state.myListing.id;
+			state.listings.removeIf(l -> l.id.equals(mineId) || state.isHidden(l.leader));
+			mergeApplicationListings();
+			for (Listing l : state.listings)
 			{
-				// A listing of ours we no longer hold (the client was restarted) has no
-				// party behind it any more, so take it down.
-				if (l.mine && !posting && (state.myListing == null || !state.myListing.id.equals(l.id)))
+				final Gear known = gearCache.get(l.id);
+				if (known != null)
 				{
-					final JsonObject close = api.action("close");
-					close.addProperty("listingId", l.id);
-					api.call(close, JsonObject.class, x -> { }, x -> { });
-				}
-				if (l.myApplication != null && !state.myApplications.containsKey(l.id))
-				{
-					lastStatus = 0; // we have an application we do not know about yet
-					final Application a = new Application();
-					a.listingId = l.id;
-					a.status = l.myApplication;
-					a.listing = l;
-					state.myApplications.put(l.id, a);
+					l.gear = known;
 				}
 			}
-			state.listings.removeIf(l -> l.mine || state.isHidden(l.leader));
 			if (BoardApi.UNREACHABLE.equals(state.message) || BoardApi.NO_SERVER.equals(state.message))
 			{
 				state.message = "";
@@ -294,6 +288,7 @@ public class BoardController
 			}
 			state.myApplications = next;
 			state.joined.retainAll(next.keySet());
+			mergeApplicationListings();
 			changed();
 		}), this::sayLater);
 	}
@@ -446,6 +441,59 @@ public class BoardController
 				changed();
 			}), this::sayLater);
 		});
+	}
+
+	/**
+	 * Parties the player applied to stay visible even when they are not on the
+	 * shared board (full ones are left off it): their details come with the
+	 * player's applications.
+	 */
+	private void mergeApplicationListings()
+	{
+		final java.util.Set<String> shown = new java.util.HashSet<>();
+		for (Listing l : state.listings)
+		{
+			shown.add(l.id);
+		}
+		for (Application a : state.myApplications.values())
+		{
+			if (a.listing != null && a.listing.id != null && !shown.contains(a.listing.id) && !"closed".equals(a.status)
+				&& (state.raidFilter.isEmpty() || state.raidFilter.equals(a.listing.raid)))
+			{
+				state.listings.add(a.listing);
+				shown.add(a.listing.id);
+			}
+		}
+	}
+
+	/** Leader gear already fetched, by listing id: the board list leaves gear out. */
+	private final Map<String, Gear> gearCache = new HashMap<>();
+	private final java.util.Set<String> gearAsked = new java.util.HashSet<>();
+
+	/** Fetches one leader's gear when their party is opened. */
+	public void loadGear(Listing listing)
+	{
+		if (listing == null || gearCache.containsKey(listing.id) || !gearAsked.add(listing.id))
+		{
+			return;
+		}
+		final JsonObject body = api.action("listing");
+		body.addProperty("listingId", listing.id);
+		api.call(body, ListingReply.class, r -> ui.execute(() ->
+		{
+			if (r.listing != null && r.listing.gear != null)
+			{
+				gearCache.put(listing.id, r.listing.gear);
+				for (Listing l : state.listings)
+				{
+					if (l.id.equals(listing.id))
+					{
+						l.gear = r.listing.gear;
+					}
+				}
+				changed();
+			}
+		}), e -> ui.execute(() -> gearAsked.remove(listing.id)));
 	}
 
 	/** The leader's own hiscores lookup of an applicant's kill count for the raid. */

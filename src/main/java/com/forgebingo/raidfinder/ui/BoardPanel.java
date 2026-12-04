@@ -301,7 +301,9 @@ public class BoardPanel extends JPanel
 				return l;
 			}
 		}
-		return null;
+		// A full party the player applied to is not on the shared board.
+		final Application a = s.myApplications.get(id);
+		return a == null ? null : a.listing;
 	}
 
 	private void renderList(BoardState s)
@@ -464,6 +466,10 @@ public class BoardPanel extends JPanel
 				addRequirements(pageBody, s, l.tags, s.myGear, s.myKc(l.raid), "Requirements - do you meet them?");
 				addRoles(pageBody, s, l, status == null);
 				addGear(pageBody, "Leader's gear", "g:" + l.id, l.gear);
+				if (open.contains("g:" + l.id))
+				{
+					controller.loadGear(l);
+				}
 				pageBody.add(Box.createVerticalStrut(6));
 				pageBody.add(new Rs.Field("Hide " + l.leader + "'s parties", null).colors(Rs.GREY, Rs.GREY).onClick(() ->
 				{
