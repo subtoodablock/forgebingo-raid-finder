@@ -104,11 +104,16 @@ Everything can be turned on or off in RuneLite's settings for the plugin
 
 | Section | Settings |
 | --- | --- |
-| General | Always show sidebar icon (or only while in a party), not-in-party reminder on screen |
-| Board | Use the board server, server address, hidden players, close my listing when the raid starts, withdraw applications when I raid, turn applicants away when full, remember requirement items in my bank |
-| Notifications | Someone applies, accepted or removed, party alerts, raid start and full party |
+| General | Always show sidebar icon (or only while in a party), not-in-party reminder on screen, open on Board or Party |
+| Board | Use the board server, hidden players, remember requirement items in my bank |
+| Notifications | Someone applies, accepted or removed, party alerts, no alerts during a raid, raid start and full party |
 | Party cards | Expand members by default, virtual levels, player worlds, party controls, show passphrase (copy still works when hidden), requirement ticks, raid stats, share my raid stats |
-| Tile pings | Tile pings, ping key, ping time (1-10 s), ping sound |
+| Tile pings | Tile pings, ping key, ping sound, ping time (1-10 s), your own ping colour |
+
+Some things are always on because they keep the board fair to other players: a
+listing comes down when its raid starts, your other applications are withdrawn
+when your raid starts, and a full party turns away anyone still waiting. The
+board remembers your raid tab and region between restarts.
 
 ## Try it
 

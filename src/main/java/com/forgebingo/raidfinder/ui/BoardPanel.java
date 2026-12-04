@@ -335,8 +335,7 @@ public class BoardPanel extends JPanel
 		regionRow.add(new Rs.Field("Region", s.regionFilter.isEmpty()
 			? (mine.isEmpty() ? "All" : "All - " + mine + " first") : s.regionFilter).onClick(() ->
 		{
-			s.regionFilter = nextRegion(s.regionFilter);
-			render();
+			controller.setRegionFilter(nextRegion(s.regionFilter));
 		}).named("region"));
 		regionRow.revalidate();
 

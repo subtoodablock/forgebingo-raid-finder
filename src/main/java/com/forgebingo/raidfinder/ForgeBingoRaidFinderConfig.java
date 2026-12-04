@@ -49,6 +49,37 @@ public interface ForgeBingoRaidFinderConfig extends Config
 		return false;
 	}
 
+	enum OpenTab
+	{
+		BOARD("Board"),
+		PARTY("Party");
+
+		private final String label;
+
+		OpenTab(String label)
+		{
+			this.label = label;
+		}
+
+		@Override
+		public String toString()
+		{
+			return label;
+		}
+	}
+
+	@ConfigItem(
+		keyName = "openOn",
+		name = "Open on",
+		description = "Which tab the panel opens on. With the board turned off it always opens on Party.",
+		position = 2,
+		section = generalSection
+	)
+	default OpenTab openOn()
+	{
+		return OpenTab.BOARD;
+	}
+
 	@ConfigItem(
 		keyName = "pings",
 		name = "Tile pings",
@@ -88,6 +119,30 @@ public interface ForgeBingoRaidFinderConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "ownPingColor",
+		name = "Use my own ping colour",
+		description = "Your pings show in the colour below for everyone, instead of your party slot's colour",
+		position = 4,
+		section = pingSection
+	)
+	default boolean ownPingColor()
+	{
+		return false;
+	}
+
+	@ConfigItem(
+		keyName = "pingColor",
+		name = "My ping colour",
+		description = "The colour of your pings when Use my own ping colour is on",
+		position = 5,
+		section = pingSection
+	)
+	default java.awt.Color pingColor()
+	{
+		return new java.awt.Color(255, 152, 31);
+	}
+
+	@ConfigItem(
 		keyName = "pingSound",
 		name = "Ping sound",
 		description = "Play a sound when someone in your party pings",
@@ -120,9 +175,8 @@ public interface ForgeBingoRaidFinderConfig extends Config
 	@ConfigItem(
 		keyName = "serverUrl",
 		name = "Server address",
-		description = "Where the board lives. Leave as it is unless you are testing.",
-		position = 1,
-		section = boardSection
+		description = "Where the board lives. Only for testing.",
+		hidden = true
 	)
 	default String serverUrl()
 	{
@@ -143,47 +197,14 @@ public interface ForgeBingoRaidFinderConfig extends Config
 	}
 
 
-	@ConfigItem(
-		keyName = "closeOnRaidStart",
-		name = "Close my listing when the raid starts",
-		description = "Take your listing off the board once your raid begins",
-		position = 3,
-		section = boardSection
-	)
-	default boolean closeOnRaidStart()
-	{
-		return true;
-	}
 
-	@ConfigItem(
-		keyName = "withdrawOnRaidStart",
-		name = "Withdraw applications when I raid",
-		description = "When your raid starts, withdraw your applications to other parties",
-		position = 4,
-		section = boardSection
-	)
-	default boolean withdrawOnRaidStart()
-	{
-		return true;
-	}
 
-	@ConfigItem(
-		keyName = "turnAwayWhenFull",
-		name = "Turn applicants away when full",
-		description = "When your party fills up, decline anyone still waiting",
-		position = 5,
-		section = boardSection
-	)
-	default boolean turnAwayWhenFull()
-	{
-		return true;
-	}
 
 	@ConfigItem(
 		keyName = "rememberBankItems",
 		name = "Remember requirement items in my bank",
 		description = "When the bank is open, remember which listed raid items are in it (only those), so they count toward requirements. Turning this off forgets them.",
-		position = 6,
+		position = 3,
 		section = boardSection
 	)
 	default boolean rememberBankItems()
@@ -228,10 +249,22 @@ public interface ForgeBingoRaidFinderConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "quietAlertsInRaid",
+		name = "No alerts during a raid",
+		description = "Hold party alerts while you are inside a raid",
+		position = 3,
+		section = notifySection
+	)
+	default boolean quietAlertsInRaid()
+	{
+		return true;
+	}
+
+	@ConfigItem(
 		keyName = "notifyListing",
 		name = "Raid start and full party",
 		description = "Tell me when my listing comes down or my party fills up",
-		position = 3,
+		position = 4,
 		section = notifySection
 	)
 	default boolean notifyListing()

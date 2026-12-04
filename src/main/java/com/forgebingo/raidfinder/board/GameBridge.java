@@ -54,4 +54,10 @@ public interface GameBridge
 	{
 		return true;
 	}
+
+	/** Whether the player is inside a raid right now. */
+	default boolean inRaid()
+	{
+		return false;
+	}
 }

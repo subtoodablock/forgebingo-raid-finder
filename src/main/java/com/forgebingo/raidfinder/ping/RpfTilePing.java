@@ -11,4 +11,6 @@ import net.runelite.client.party.messages.PartyMemberMessage;
 public class RpfTilePing extends PartyMemberMessage
 {
 	WorldPoint point;
+	/** The pinger's chosen colour (RGB), or 0 for their party slot's colour. */
+	int rgb;
 }

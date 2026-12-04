@@ -80,6 +80,7 @@ public class BoardController
 	}
 
 	static final String KEY_ALERTS = "alerts";
+	static final String KEY_FILTERS = "filters";
 	public static final int MAX_PRESETS = 20;
 
 	public BoardController(BoardApi api, GameBridge game, Executor ui)
@@ -90,6 +91,10 @@ public class BoardController
 		reloadHidden();
 		state.learning = "true".equals(game.load(KEY_LEARNING));
 		state.alerts = loadAlerts();
+		// The raid tab and region as the player left them: "raid|region".
+		final String[] filters = (game.load(KEY_FILTERS) + "|").split("[|]", -1);
+		state.raidFilter = filters[0];
+		state.regionFilter = filters[1];
 		final String saved = game.load(KEY_LAST_LISTING);
 		if (saved != null && !saved.isEmpty())
 		{
@@ -220,9 +225,22 @@ public class BoardController
 		return false;
 	}
 
+	public void setRegionFilter(String region)
+	{
+		state.regionFilter = region == null ? "" : region;
+		saveFilters();
+		changed();
+	}
+
+	private void saveFilters()
+	{
+		game.save(KEY_FILTERS, state.raidFilter.isEmpty() && state.regionFilter.isEmpty() ? "" : state.raidFilter + "|" + state.regionFilter);
+	}
+
 	public void setRaidFilter(String raid)
 	{
 		state.raidFilter = raid == null ? "" : raid;
+		saveFilters();
 		refreshList();
 	}
 
@@ -747,7 +765,7 @@ public class BoardController
 		ui.execute(() ->
 		{
 			final Listing mine = state.myListing;
-			if (mine != null && mine.raid.equals(raid) && game.option("closeOnRaidStart"))
+			if (mine != null && mine.raid.equals(raid))
 			{
 				closeListing(true);
 				notify("notifyListing", "Your raid has started, so your ForgeBingo Raid Finder listing was taken down.");
@@ -755,7 +773,7 @@ public class BoardController
 			int withdrawn = 0;
 			for (Application a : new java.util.ArrayList<>(state.myApplications.values()))
 			{
-				if (game.option("withdrawOnRaidStart") && !state.joined.contains(a.listingId) && ("pending".equals(a.status) || "accepted".equals(a.status)))
+				if (!state.joined.contains(a.listingId) && ("pending".equals(a.status) || "accepted".equals(a.status)))
 				{
 					withdrawQuietly(a.listingId, a);
 					withdrawn++;
@@ -789,7 +807,7 @@ public class BoardController
 		int turnedAway = 0;
 		for (Application a : new java.util.ArrayList<>(state.applicants))
 		{
-			if ("pending".equals(a.status) && game.option("turnAwayWhenFull"))
+			if ("pending".equals(a.status))
 			{
 				decide(a, false);
 				turnedAway++;
@@ -899,6 +917,10 @@ public class BoardController
 			}
 			if (com.forgebingo.raidfinder.core.Alerts.any(state.alerts, l))
 			{
+				if (game.option("quietAlertsInRaid") && game.inRaid())
+				{
+					continue;
+				}
 				notify("notifyAlerts", "New " + RAID_NAMES.getOrDefault(l.raid, l.raid) + " party: " + l.leader + ", " + l.members + "/" + l.size
 					+ ", world " + l.world + (l.region == null || l.region.isEmpty() ? "" : " (" + l.region + ")") + ".");
 			}

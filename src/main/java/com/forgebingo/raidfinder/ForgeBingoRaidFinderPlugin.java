@@ -204,7 +204,10 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 	private ScheduledFuture<?> ticker;
 	private volatile java.util.List<String> scoutedLayout = Collections.emptyList();
 	private volatile int toaRaidLevel;
-	private int lastTobStatus;
+	private volatile int lastTobStatus;
+	/** Inside Chambers of Xeric or Tombs of Amascut, from the game. */
+	private volatile boolean inCox;
+	private volatile boolean inToa;
 	/** Each member's raid kill counts and personal bests, by party member id. */
 	private final Map<Long, com.forgebingo.raidfinder.party.data.events.RpfRaidStats> raidStats = new java.util.concurrent.ConcurrentHashMap<>();
 	/** What this player last sent; null to send again. Client thread only. */
@@ -347,9 +350,9 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 		});
 		board.onJoined(panel::showParty);
 		board.setOptedIn(config.useBoard());
-		if (!config.useBoard())
+		if (!config.useBoard() || config.openOn() == ForgeBingoRaidFinderConfig.OpenTab.PARTY)
 		{
-			// Without the board, the plugin is a party panel: open on that.
+			// Without the board, or when the player chose it, open on the party tab.
 			panel.showParty();
 		}
 
@@ -502,6 +505,12 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 	}
 
 	// ---------------------------------------------------------------- Board bridge
+
+	@Override
+	public boolean inRaid()
+	{
+		return inCox || inToa || lastTobStatus == TOB_INSIDE;
+	}
 
 	@Override
 	public boolean option(String key)
@@ -712,11 +721,12 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 			return;
 		}
 		event.consume();
-		final com.forgebingo.raidfinder.ping.RpfTilePing ping = new com.forgebingo.raidfinder.ping.RpfTilePing(tile.getWorldLocation());
+		final com.forgebingo.raidfinder.ping.RpfTilePing ping = new com.forgebingo.raidfinder.ping.RpfTilePing(tile.getWorldLocation(),
+			config.ownPingColor() && config.pingColor() != null ? config.pingColor().getRGB() | 0xFF000000 : 0);
 		final long me = partyService.getLocalMember().getMemberId();
 		ping.setMemberId(me);
 		// Shown at once here; the copy the party server sends back is skipped.
-		showPing(me, ping.getPoint());
+		showPing(me, ping.getPoint(), ping.getRgb());
 		partyService.send(ping);
 	}
 
@@ -739,7 +749,7 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 		}
 		clientThread.invoke(() ->
 		{
-			showPing(event.getMemberId(), event.getPoint());
+			showPing(event.getMemberId(), event.getPoint(), event.getRgb());
 			if (config.pingSound() && now - lastPingSoundAt > 400)
 			{
 				lastPingSoundAt = now;
@@ -779,9 +789,10 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 		SwingUtilities.invokeLater(partyView::refreshTags);
 	}
 
-	private void showPing(long memberId, net.runelite.api.coords.WorldPoint point)
+	private void showPing(long memberId, net.runelite.api.coords.WorldPoint point, int rgb)
 	{
-		pingOverlay.add(point, PING_COLORS[(int) Math.floorMod(memberId, (long) PING_COLORS.length)]);
+		pingOverlay.add(point, rgb != 0 ? new java.awt.Color(rgb, false)
+			: PING_COLORS[(int) Math.floorMod(memberId, (long) PING_COLORS.length)]);
 	}
 
 	/** Chambers of Xeric: the raid has started once the game says so. */
@@ -809,7 +820,8 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 		final int region = instance
 			? net.runelite.api.coords.WorldPoint.fromLocalInstance(client, client.getLocalPlayer().getLocalLocation()).getRegionID()
 			: client.getLocalPlayer().getWorldLocation().getRegionID();
-		if (TOA_REGIONS.contains(region))
+		inToa = TOA_REGIONS.contains(region);
+		if (inToa)
 		{
 			board.raidStarted("TOA");
 		}
@@ -1129,6 +1141,10 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 		if (event.getVarbitId() == VarbitID.TOA_CLIENT_RAID_LEVEL)
 		{
 			toaRaidLevel = event.getValue();
+		}
+		if (event.getVarbitId() == VarbitID.RAIDS_CLIENT_INDUNGEON)
+		{
+			inCox = event.getValue() == 1;
 		}
 		if (event.getVarbitId() == VarbitID.TOB_CLIENT_PARTYSTATUS)
 		{
