@@ -11,7 +11,7 @@ const gear = { worn: [26382, 26384, 26386, 22325], inv: [20997, 99999999, 'x'] }
 reset();
 let t = 1_000_000;
 
-assert.equal(handle({ action: 'tags' }, leader, t).tags.find((x) => x.id === 'torva').groups.length, 3);
+assert.equal(handle({ action: 'tags' }, leader, t).tags.find((x) => x.id === 'torva').groups.length, 2, 'armour is checked on body and legs');
 assert.throws(() => handle({ action: 'list' }, 'short', t), /token/i);
 
 const { listing } = handle(
@@ -76,16 +76,18 @@ assert.equal(handle({ action: 'status' }, alice, t).applications.length, 0);
   assert.deepEqual(mk({ raid: 'TOA', tags: ['shadow', 'scythe', 'ffa', 'kc50', 'tbow'] }).tags, ['shadow', 'ffa', 'kc50'], 'Scythe and Tbow are not Tombs tags');
   assert.deepEqual(mk({ raid: 'TOB', mode: 'Normal', tags: ['fang', 'scythe', 'learners', 'ayak', 'bandos'] }).tags, ['scythe', 'learners', 'ayak', 'bandos'], 'Fang is not a Theatre tag');
   const lv = c.tags.find((x) => x.id === 'bandos');
-  assert.equal(lv.options.length, 3, 'Bandos+ is met by Bandos, Oathplate or Torva');
-  assert.equal(lv.note, 'Also met by: Oathplate, Torva', 'Blood moon is below Bandos');
-  assert.equal(c.tags.find((x) => x.id === 'bloodmoon').options.length, 4, 'Blood moon+ is met by every melee set');
+  assert.equal(lv.options.length, 4, "Bandos+ is met by Bandos, Oathplate, Inquisitor's or Torva");
+  assert.equal(lv.note, "Also met by: Oathplate, Inquisitor's, Torva", 'Blood moon is below Bandos');
+  assert.equal(c.tags.find((x) => x.id === 'bloodmoon').options.length, 5, 'Blood moon+ is met by Blood moon and everything above');
+  assert.equal(c.tags.find((x) => x.id === 'barrows').note.startsWith("Dharok's, Guthan's, Torag's, Verac's count the same"), true);
+  assert.equal(c.tags.filter((x) => x.kind === 'item').length, 31, 'every set and weapon');
   assert.equal(c.tags.find((x) => x.id === 'ayak').note, 'Also met by: Shadow');
   assert.equal(c.tags.find((x) => x.id === 'torva').options.length, 1, 'Torva is the top');
   const arma = c.tags.find((x) => x.id === 'armadyl');
-  assert.equal(arma.options.length, 3, "Armadyl+ is met by Armadyl, Karil's or Masori");
-  assert.equal(arma.note, "Karil's counts the same. Also met by: Masori");
-  assert.ok(!arma.options[1][0].includes(4932), "broken Karil's does not count");
-  assert.ok(arma.options[1][0].includes(4931), "degraded Karil's counts");
+  assert.equal(arma.options.length, 4, "Armadyl+ is met by Armadyl, Karil's, Crystal or Masori");
+  assert.equal(arma.note, "Karil's counts the same. Also met by: Crystal, Masori");
+  assert.ok(!arma.options[1][0].includes(4944), "broken Karil's does not count");
+  assert.ok(arma.options[1][0].includes(4943), "degraded Karil's counts");
   const L = mk({ raid: 'TOB', mode: 'Normal', roles: ['mage', 'mfrz', 'nonsense', 'mage'] });
   assert.deepEqual(L.roles, ['mage', 'mfrz']);
   assert.throws(() => handle({ action: 'apply', listingId: L.id, name: 'Alice', gear }, alice, t), /role/);

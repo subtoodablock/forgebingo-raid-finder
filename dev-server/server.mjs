@@ -88,61 +88,96 @@ const toaMode = (level) => (level >= 300 ? 'Expert' : level >= 150 ? 'Normal' : 
 // Each level lists its pieces; a piece is met by any one of its item ids (ornament,
 // degraded and uncharged versions count; broken ones do not).
 const LADDERS = [
+  // Armour is checked on body and legs: every set has both, helmets vary (Bandos has none).
+  // Order from the OSRS Wiki's offensive bonuses, with the owner's calls: Blood moon is
+  // below Bandos, and Karil's counts the same as Armadyl.
   { group: 'Melee armour', levels: [
-    { id: 'bloodmoon', label: 'Blood moon', pieces: [[29028, 29047], [29022, 29043], [29025, 29045]] },
-    { id: 'bandos', label: 'Bandos', pieces: [[11832, 26718], [11834, 26719]] },
-    { id: 'oathplate', label: 'Oathplate', pieces: [[30750], [30753], [30756]] },
-    { id: 'torva', label: 'Torva', pieces: [[26382, 28254, 30302], [26384, 28256, 30303], [26386, 28258, 30304]] },
+    { id: 'rune', label: 'Rune', sets: [
+      { label: 'Rune', pieces: [[1127, 2615, 2623, 2653, 2661, 2669, 3481, 12460, 12470, 12480, 23209, 23212, 23215, 23218, 23221],
+        [1079, 1093, 2617, 2625, 2655, 2663, 2671, 3476, 3477, 3478, 3479, 3480, 3483, 3485, 12462, 12464, 12472, 12474, 12482, 12484]] },
+      { label: 'Granite', pieces: [[10564], [6809]] }] },
+    { id: 'dragon', label: 'Dragon', sets: [
+      { label: 'Dragon', pieces: [[21892, 22242, 3140, 12414], [4087, 12415, 4585, 12416]] }] },
+    { id: 'barrows', label: 'Barrows', sets: [
+      { label: "Dharok's", pieces: [[4720, 4892,4893,4894,4895], [4722, 4898,4899,4900,4901]] },
+      { label: "Guthan's", pieces: [[4728, 4916,4917,4918,4919], [4730, 4922,4923,4924,4925]] },
+      { label: "Torag's", pieces: [[4749, 4964,4965,4966,4967], [4751, 4970,4971,4972,4973]] },
+      { label: "Verac's", pieces: [[4757, 4988,4989,4990,4991], [4759, 4994,4995,4996,4997]] }] },
+    { id: 'obsidian', label: 'Obsidian', sets: [{ label: 'Obsidian', pieces: [[21301], [21304]] }] },
+    { id: 'bloodmoon', label: 'Blood moon', sets: [{ label: 'Blood moon', pieces: [[29022, 29043], [29025, 29045]] }] },
+    { id: 'bandos', label: 'Bandos', sets: [{ label: 'Bandos', pieces: [[11832, 26718], [11834, 26719]] }] },
+    { id: 'oathplate', label: 'Oathplate', sets: [
+      { label: 'Oathplate', pieces: [[30753], [30756]] },
+      { label: "Inquisitor's", pieces: [[24420], [24421]] }] },
+    { id: 'torva', label: 'Torva', sets: [{ label: 'Torva', pieces: [[26384, 28256, 30303], [26386, 28258, 30304]] }] },
   ] },
   { group: 'Ranged armour', levels: [
-    { id: 'armadyl', label: 'Armadyl', pieces: [[11826, 26714], [11828, 26715], [11830, 26716]],
-      // Equal sets on the same level: any one of them in full passes.
-      same: [{ label: "Karil's", pieces: [[4732, 4928, 4929, 4930, 4931], [4736, 4940, 4941, 4942, 4943], [4738, 4946, 4947, 4948, 4949]] }] },
-    { id: 'masori', label: 'Masori', pieces: [[27226, 27235], [27229, 27238], [27232, 27241]] },
+    { id: 'dhide', label: "Black d'hide", sets: [
+      { label: "Black d'hide", pieces: [[2503, 12381, 12385], [2497, 12383, 12387]] },
+      { label: "Blessed d'hide", pieces: [[10370, 10386, 10378, 12500, 12508, 12492], [10372, 10388, 10380, 12502, 12510, 12494]] }] },
+    { id: 'eclipse', label: 'Eclipse moon', sets: [{ label: 'Eclipse moon', pieces: [[29004, 29031], [29007, 29033]] }] },
+    { id: 'armadyl', label: 'Armadyl', sets: [
+      { label: 'Armadyl', pieces: [[11828, 26715], [11830, 26716]] },
+      { label: "Karil's", pieces: [[4736, 4940,4941,4942,4943], [4738, 4946,4947,4948,4949]] }] },
+    { id: 'crystal', label: 'Crystal', sets: [
+      { label: 'Crystal', pieces: [[23975, 27697, 27709, 27721, 27733, 27745, 27757, 27769], [23979, 27701, 27713, 27725, 27737, 27749, 27761, 27773]] }] },
+    { id: 'masori', label: 'Masori', sets: [{ label: 'Masori', pieces: [[27229, 27238], [27232, 27241]] }] },
   ] },
   { group: 'Magic armour', levels: [
-    { id: 'ahrims', label: "Ahrim's", pieces: [
-      [4708, 4856, 4857, 4858, 4859, 30445, 30519, 30525, 30531, 30537],
-      [4712, 4868, 4869, 4870, 4871, 30447, 30521, 30527, 30533, 30539],
-      [4714, 4874, 4875, 4876, 4877, 30449, 30523, 30529, 30535, 30541]] },
-    { id: 'virtus', label: 'Virtus', pieces: [[26241, 30437], [26243, 30439], [26245, 30441]] },
-    { id: 'ancestral', label: 'Ancestral', pieces: [[21018, 24664], [21021, 24666], [21024, 24668]] },
+    { id: 'lunar', label: 'Lunar', sets: [{ label: 'Lunar', pieces: [[9097], [9098]] }] },
+    { id: 'mystic', label: 'Mystic', sets: [{ label: 'Mystic', pieces: [[4091, 4101, 4111, 23050], [4093, 4103, 4113, 23053]] }] },
+    { id: 'infinity', label: 'Infinity', sets: [
+      { label: 'Infinity', pieces: [[6916, 12420, 12458], [6924, 12421, 12459]] },
+      { label: 'Bloodbark', pieces: [[25404], [25416]] }] },
+    { id: 'dagonhai', label: "Dagon'hai", sets: [{ label: "Dagon'hai", pieces: [[24291, 27125], [24294, 27127]] }] },
+    { id: 'ahrims', label: "Ahrim's", sets: [
+      { label: "Ahrim's", pieces: [[4712, 4868,4869,4870,4871, 30447, 30521, 30527, 30533, 30539], [4714, 4874,4875,4876,4877, 30449, 30523, 30529, 30535, 30541]] },
+      { label: 'Blue moon', pieces: [[29013, 29037], [29016, 29039]] }] },
+    { id: 'virtus', label: 'Virtus', sets: [{ label: 'Virtus', pieces: [[26243, 30439], [26245, 30441]] }] },
+    { id: 'ancestral', label: 'Ancestral', sets: [{ label: 'Ancestral', pieces: [[21021, 24666], [21024, 24668]] }] },
   ] },
   { group: 'Magic weapon', levels: [
-    { id: 'sang', label: 'Sang', pieces: [[22323, 22481, 25731, 25733]] },
-    { id: 'ayak', label: 'Eye of Ayak', pieces: [[31113, 31115]] },
-    { id: 'shadow', label: 'Shadow', pieces: [[27275, 27277]] },
+    { id: 'sang', label: 'Sang', sets: [{ label: 'Sang', pieces: [[22323, 22481, 25731, 25733]] }] },
+    { id: 'ayak', label: 'Eye of Ayak', sets: [{ label: 'Eye of Ayak', pieces: [[31113, 31115]] }] },
+    { id: 'shadow', label: 'Shadow', sets: [{ label: 'Shadow', pieces: [[27275, 27277]] }] },
   ] },
   { group: 'Ranged weapon', levels: [
-    { id: 'bofa', label: 'Bofa', pieces: [[25862, 25865, 25867, 25884, 25886, 25888, 25890, 25892, 25894, 25896, 33021]] },
-    { id: 'tbow', label: 'Tbow', pieces: [[20997]], raids: ['COX', 'TOB', 'TFA'] },
+    { id: 'bofa', label: 'Bofa', sets: [{ label: 'Bofa', pieces: [[25862, 25865, 25867, 25884, 25886, 25888, 25890, 25892, 25894, 25896, 33021]] }] },
+    { id: 'tbow', label: 'Tbow', raids: ['COX', 'TOB', 'TFA'], sets: [{ label: 'Tbow', pieces: [[20997]] }] },
   ] },
 ];
 
-/** One tag per level: met by that level's full set or any higher level's. */
+/** One tag per level: met by any set on that level or on any higher level, in full. */
 function ladderTags() {
   const out = [];
   for (const ladder of LADDERS) {
     ladder.levels.forEach((lvl, i) => {
       const higher = ladder.levels.slice(i + 1);
       const top = higher.length === 0;
-      // Every set that passes: this level's own, its equal sets, and every higher level's.
-      const sets = (l) => [l.pieces, ...(l.same ?? []).map((s) => s.pieces)];
-      const names = (l) => [l.label, ...(l.same ?? []).map((s) => s.label)];
+      // A level named after its group ("Barrows") lists every set; otherwise the other sets.
+      const others = (lvl.label === lvl.sets[0].label ? lvl.sets.slice(1) : lvl.sets).map((s) => s.label);
       const notes = [];
-      if (lvl.same) notes.push(lvl.same.map((s) => s.label).join(', ') + ' counts the same');
-      if (!top) notes.push('Also met by: ' + higher.flatMap(names).join(', '));
+      if (others.length) notes.push(others.join(', ') + (others.length === 1 ? ' counts' : ' count') + ' the same');
+      if (!top) notes.push('Also met by: ' + higher.flatMap((h) => h.sets.map((s) => s.label)).join(', '));
       out.push({
         id: lvl.id, label: top ? lvl.label : lvl.label + '+', kind: 'item', group: ladder.group,
         ...(lvl.raids ? { raids: lvl.raids } : {}),
-        groups: lvl.pieces,
-        options: [lvl, ...higher].flatMap(sets),
+        groups: lvl.sets[0].pieces,
+        options: [lvl, ...higher].flatMap((l) => l.sets.map((s) => s.pieces)),
         ...(notes.length ? { note: notes.join('. ') } : {}),
       });
     });
   }
   return out;
 }
+
+// Sets whose strength is a set effect or tanking, not damage: matched exactly.
+const SPECIAL_SETS = [
+  { id: 'void', label: 'Void', kind: 'item', group: 'Special sets', note: 'Normal or elite void top and robe',
+    groups: [[8839, 24177], [8840, 24179]], options: [[[8839, 24177], [8840, 24179]], [[13072, 24178], [13073, 24180]]] },
+  { id: 'elitevoid', label: 'Elite void', kind: 'item', group: 'Special sets', groups: [[13072, 24178], [13073, 24180]] },
+  { id: 'justiciar', label: 'Justiciar', kind: 'item', group: 'Special sets', note: 'Tank set', groups: [[22327], [22328]] },
+];
 
 // kind: "item" (checked against items), "kc" (checked against kill count),
 // "manual" (the leader judges) or "info" (just says how the party runs).
@@ -158,6 +193,7 @@ export const TAGS = [
   { id: 'experienced', label: 'Experienced only', kind: 'info' },
   { id: 'bis', label: 'BIS', kind: 'manual', group: 'Gear' },
   ...ladderTags(),
+  ...SPECIAL_SETS,
   // Weapons that are best in different places, so not a ladder: exact items only.
   { id: 'scythe', label: 'Scythe', kind: 'item', group: 'Weapons', raids: ['COX', 'TOB', 'TFA'], groups: [[22325, 22486, 25736, 25738, 25739, 25741]] },
   { id: 'fang', label: 'Fang', kind: 'item', group: 'Weapons', raids: ['TOA', 'TFA'], groups: [[26219, 27246]] },
