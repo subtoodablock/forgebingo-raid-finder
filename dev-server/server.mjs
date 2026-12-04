@@ -95,7 +95,9 @@ const LADDERS = [
     { id: 'torva', label: 'Torva', pieces: [[26382, 28254, 30302], [26384, 28256, 30303], [26386, 28258, 30304]] },
   ] },
   { group: 'Ranged armour', levels: [
-    { id: 'armadyl', label: 'Armadyl', pieces: [[11826, 26714], [11828, 26715], [11830, 26716]] },
+    { id: 'armadyl', label: 'Armadyl', pieces: [[11826, 26714], [11828, 26715], [11830, 26716]],
+      // Equal sets on the same level: any one of them in full passes.
+      same: [{ label: "Karil's", pieces: [[4732, 4928, 4929, 4930, 4931], [4736, 4940, 4941, 4942, 4943], [4738, 4946, 4947, 4948, 4949]] }] },
     { id: 'masori', label: 'Masori', pieces: [[27226, 27235], [27229, 27238], [27232, 27241]] },
   ] },
   { group: 'Magic armour', levels: [
@@ -124,12 +126,18 @@ function ladderTags() {
     ladder.levels.forEach((lvl, i) => {
       const higher = ladder.levels.slice(i + 1);
       const top = higher.length === 0;
+      // Every set that passes: this level's own, its equal sets, and every higher level's.
+      const sets = (l) => [l.pieces, ...(l.same ?? []).map((s) => s.pieces)];
+      const names = (l) => [l.label, ...(l.same ?? []).map((s) => s.label)];
+      const notes = [];
+      if (lvl.same) notes.push(lvl.same.map((s) => s.label).join(', ') + ' counts the same');
+      if (!top) notes.push('Also met by: ' + higher.flatMap(names).join(', '));
       out.push({
         id: lvl.id, label: top ? lvl.label : lvl.label + '+', kind: 'item', group: ladder.group,
         ...(lvl.raids ? { raids: lvl.raids } : {}),
         groups: lvl.pieces,
-        options: [lvl.pieces, ...higher.map((h) => h.pieces)],
-        ...(top ? {} : { note: 'Also met by: ' + higher.map((h) => h.label).join(', ') }),
+        options: [lvl, ...higher].flatMap(sets),
+        ...(notes.length ? { note: notes.join('. ') } : {}),
       });
     });
   }
