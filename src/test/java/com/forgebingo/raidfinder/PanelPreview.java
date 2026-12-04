@@ -151,6 +151,12 @@ public class PanelPreview
 			}
 
 			@Override
+			public String partyPassphrase()
+			{
+				return party[0] == null ? "" : party[0];
+			}
+
+			@Override
 			public int partySize()
 			{
 				return 1;

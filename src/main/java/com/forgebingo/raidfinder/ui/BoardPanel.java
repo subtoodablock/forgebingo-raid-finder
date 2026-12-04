@@ -1037,7 +1037,7 @@ public class BoardPanel extends JPanel
 			}
 			if (!controller.savePreset(name, post))
 			{
-				javax.swing.JOptionPane.showMessageDialog(this, "You can keep up to " + 20 + " presets. Delete one first.",
+				javax.swing.JOptionPane.showMessageDialog(this, "You can keep up to " + BoardController.MAX_PRESETS + " presets. Delete one first.",
 					"Presets", javax.swing.JOptionPane.WARNING_MESSAGE);
 				return;
 			}

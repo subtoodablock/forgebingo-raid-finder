@@ -90,6 +90,17 @@ assert.equal(handle({ action: 'status' }, alice, t).applications.length, 0);
   handle({ action: 'close', listingId: L.id }, leader, t);
 }
 
+// Withdraw by listing id
+{
+  const L = handle({ action: 'create', raid: 'TOB', mode: 'Normal', size: 3, world: 416, leader: 'Leader', tags: [], gear, passphrase: 'w-d-r-w' }, leader, t).listing;
+  handle({ action: 'apply', listingId: L.id, name: 'Alice', gear }, alice, t);
+  handle({ action: 'withdraw', listingId: L.id }, bob, t);
+  assert.equal(handle({ action: 'heartbeat', listingId: L.id, members: 1 }, leader, t).applications.length, 1, 'another player cannot withdraw it');
+  handle({ action: 'withdraw', listingId: L.id }, alice, t);
+  assert.equal(handle({ action: 'heartbeat', listingId: L.id, members: 1 }, leader, t).applications.length, 0);
+  handle({ action: 'close', listingId: L.id }, leader, t);
+}
+
 // Worlds
 {
   const w = (world) => handle({ action: 'create', raid: 'TOB', mode: 'Normal', size: 3, world, leader: 'Leader', tags: [], gear, passphrase: 'w-o-r-l-d' }, leader, t).listing;

@@ -38,7 +38,13 @@ public class BoardController
 	private Runnable onJoined = () -> { };
 	private boolean visible;
 	private boolean catalogAsked;
-	private boolean kcAsked;
+	/** The character whose kill counts were last asked for, and when. */
+	private String kcName;
+	private long kcAskedAt;
+	/** A listing is being created: its reply has not arrived yet. */
+	private boolean posting;
+	/** The party passphrase the player's own listing was posted with. */
+	private String myPassphrase;
 	private long lastList;
 	private long lastStatus;
 	private long lastHeartbeat;
@@ -50,7 +56,7 @@ public class BoardController
 	static final String KEY_HIDDEN = "hiddenPlayers";
 	static final String KEY_PRESETS = "presets";
 	static final String KEY_LAST_BY_RAID = "lastByRaid";
-	static final int MAX_PRESETS = 20;
+	public static final int MAX_PRESETS = 20;
 
 	public BoardController(BoardApi api, GameBridge game, Executor ui)
 	{
@@ -190,13 +196,24 @@ public class BoardController
 			state.loggedIn = s.loggedIn;
 			state.myGear = s.loggedIn ? s.gear : null;
 			state.myWorld = s.loggedIn ? s.world : 0;
-			if (s.loggedIn && !kcAsked)
+			// Ask again on another account, or every five minutes while the last lookup came back empty.
+			final long now = System.currentTimeMillis();
+			if (s.loggedIn && (!s.name.equals(kcName) || (state.myKc.isEmpty() && now - kcAskedAt > 5 * 60_000)))
 			{
-				kcAsked = true;
-				game.killCounts(s.name, kc -> ui.execute(() ->
+				if (!s.name.equals(kcName))
 				{
-					state.myKc = new HashMap<>(kc);
-					changed();
+					state.myKc = new HashMap<>();
+				}
+				kcName = s.name;
+				kcAskedAt = now;
+				final String asked = s.name;
+				game.killCounts(asked, kc -> ui.execute(() ->
+				{
+					if (asked.equals(kcName))
+					{
+						state.myKc = new HashMap<>(kc);
+						changed();
+					}
 				}));
 			}
 			changed();
@@ -217,7 +234,7 @@ public class BoardController
 			{
 				// A listing of ours we no longer hold (the client was restarted) has no
 				// party behind it any more, so take it down.
-				if (l.mine && (state.myListing == null || !state.myListing.id.equals(l.id)))
+				if (l.mine && !posting && (state.myListing == null || !state.myListing.id.equals(l.id)))
 				{
 					final JsonObject close = api.action("close");
 					close.addProperty("listingId", l.id);
@@ -257,13 +274,20 @@ public class BoardController
 				{
 					game.notifyPlayer(who + " accepted you into their raid party.");
 				}
+				final String current = game.partyPassphrase();
 				if ("kicked".equals(a.status) && !"kicked".equals(was))
 				{
-					if (state.joined.remove(a.listingId))
+					// Leave if this is the party we are in, whether we joined it this session or before a restart.
+					final String theirs = before == null ? null : before.passphrase;
+					if (state.joined.remove(a.listingId) || (theirs != null && theirs.equals(current)))
 					{
 						game.leaveParty();
 					}
 					game.notifyPlayer(who + " removed you from their raid party.");
+				}
+				if ("joined".equals(a.status) && a.passphrase != null && a.passphrase.equals(current))
+				{
+					state.joined.add(a.listingId);
 				}
 			}
 			state.myApplications = next;
@@ -344,11 +368,14 @@ public class BoardController
 			}
 			final JsonObject body = api.gson().toJsonTree(post).getAsJsonObject();
 			body.addProperty("action", "create");
+			ui.execute(() -> posting = true);
 			body.addProperty("leader", s.name);
 			body.add("gear", api.gson().toJsonTree(s.gear));
 			body.addProperty("passphrase", passphrase);
 			api.call(body, ListingReply.class, r -> ui.execute(() ->
 			{
+				posting = false;
+				myPassphrase = passphrase;
 				state.myListing = r.listing;
 				state.applicants.clear();
 				state.applicantKc.clear();
@@ -358,7 +385,11 @@ public class BoardController
 				rememberLast(post);
 				lastHeartbeat = System.currentTimeMillis();
 				changed();
-			}), this::sayLater);
+			}), e -> ui.execute(() ->
+			{
+				posting = false;
+				say(e);
+			}));
 		});
 	}
 
@@ -627,12 +658,17 @@ public class BoardController
 		final Application a = state.myApplications.remove(listing.id);
 		state.joined.remove(listing.id);
 		changed();
-		if (a == null || a.id == null)
+		if (a == null)
 		{
 			return;
 		}
+		// The id is not known yet for an application learned from the listing feed, so say which listing too.
 		final JsonObject body = api.action("withdraw");
-		body.addProperty("applicationId", a.id);
+		if (a.id != null)
+		{
+			body.addProperty("applicationId", a.id);
+		}
+		body.addProperty("listingId", listing.id);
 		api.call(body, JsonObject.class, x -> { }, this::sayLater);
 	}
 
@@ -699,6 +735,43 @@ public class BoardController
 			closeListing();
 		}
 		changed();
+	}
+
+	/**
+	 * The player moved straight into another party. A listing for the old party is
+	 * taken down, and parties joined through the board are left on the board.
+	 */
+	public void partyMoved(String passphrase)
+	{
+		ui.execute(() ->
+		{
+			if (state.myListing != null && myPassphrase != null && !myPassphrase.equals(passphrase))
+			{
+				closeListing();
+			}
+			for (String listingId : new java.util.ArrayList<>(state.joined))
+			{
+				final Application a = state.myApplications.get(listingId);
+				if (a == null || a.passphrase == null || !a.passphrase.equals(passphrase))
+				{
+					state.joined.remove(listingId);
+					withdrawQuietly(listingId, a);
+				}
+			}
+			changed();
+		});
+	}
+
+	private void withdrawQuietly(String listingId, Application a)
+	{
+		state.myApplications.remove(listingId);
+		final JsonObject body = api.action("withdraw");
+		if (a != null && a.id != null)
+		{
+			body.addProperty("applicationId", a.id);
+		}
+		body.addProperty("listingId", listingId);
+		api.call(body, JsonObject.class, x -> { }, x -> { });
 	}
 
 	/** The party ended some other way (left from another plugin, or it was closed). */

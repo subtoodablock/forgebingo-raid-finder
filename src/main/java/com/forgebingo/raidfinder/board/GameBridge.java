@@ -43,6 +43,9 @@ public interface GameBridge
 	/** Tells the player something happened, through RuneLite's own notifications. */
 	void notifyPlayer(String message);
 
+	/** The passphrase of the party the player is in; empty when not in one. */
+	String partyPassphrase();
+
 	/** Party size including the player; 1 when alone. */
 	int partySize();
 }

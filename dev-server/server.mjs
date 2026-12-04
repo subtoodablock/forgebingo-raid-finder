@@ -261,7 +261,9 @@ const actions = {
   },
 
   withdraw: (b, token) => {
-    const a = applications.get(b.applicationId);
+    // By id, or by listing when the client does not know the id yet.
+    const a = applications.get(b.applicationId)
+      ?? [...applications.values()].find((x) => x.owner === token && x.listingId === b.listingId);
     // A declined or removed player's record stays, so they cannot simply apply again.
     if (a && a.owner === token && a.status !== 'declined' && a.status !== 'kicked') applications.delete(a.id);
     return { ok: true };

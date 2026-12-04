@@ -186,7 +186,8 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 	private ScheduledExecutorService executor;
 
 	@Getter
-	private final Map<Long, PartyPlayer> partyMembers = new HashMap<>();
+	/** Written on the client and event threads, read on the Swing thread. */
+	private final Map<Long, PartyPlayer> partyMembers = new java.util.concurrent.ConcurrentHashMap<>();
 	private PartyPlayer myPlayer = null;
 	private RpfBatchedChange currentChange = new RpfBatchedChange();
 	private Instant lastLogout;
@@ -472,9 +473,9 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 			final Map<String, Integer> kc = new HashMap<>();
 			if (result != null)
 			{
-				kc.put("COX", kc(result, HiscoreSkill.CHAMBERS_OF_XERIC) + kc(result, HiscoreSkill.CHAMBERS_OF_XERIC_CHALLENGE_MODE));
-				kc.put("TOB", kc(result, HiscoreSkill.THEATRE_OF_BLOOD) + kc(result, HiscoreSkill.THEATRE_OF_BLOOD_HARD_MODE));
-				kc.put("TOA", kc(result, HiscoreSkill.TOMBS_OF_AMASCUT) + kc(result, HiscoreSkill.TOMBS_OF_AMASCUT_EXPERT));
+				kc.put("COX", sumKc(kc(result, HiscoreSkill.CHAMBERS_OF_XERIC), kc(result, HiscoreSkill.CHAMBERS_OF_XERIC_CHALLENGE_MODE)));
+				kc.put("TOB", sumKc(kc(result, HiscoreSkill.THEATRE_OF_BLOOD), kc(result, HiscoreSkill.THEATRE_OF_BLOOD_HARD_MODE)));
+				kc.put("TOA", sumKc(kc(result, HiscoreSkill.TOMBS_OF_AMASCUT), kc(result, HiscoreSkill.TOMBS_OF_AMASCUT_EXPERT)));
 				kc.put("TFA", kc(result, HiscoreSkill.THE_FRACTURED_ARCHIVE));
 			}
 			out.accept(kc);
@@ -484,7 +485,18 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 	private static int kc(HiscoreResult result, HiscoreSkill skill)
 	{
 		final net.runelite.client.hiscore.Skill s = result.getSkill(skill);
-		return s == null ? 0 : Math.max(0, s.getLevel());
+		// The hiscores give -1 when a player is not ranked: that is unknown, not zero.
+		return s == null || s.getLevel() < 0 ? -1 : s.getLevel();
+	}
+
+	/** Adds the ranked counts; -1 when neither is ranked. */
+	static int sumKc(int a, int b)
+	{
+		if (a < 0 && b < 0)
+		{
+			return -1;
+		}
+		return Math.max(0, a) + Math.max(0, b);
 	}
 
 	@Override
@@ -608,6 +620,10 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 		partyService.send(ping);
 	}
 
+	/** When each member last pinged, and when a ping sound last played: guards against ping spam. */
+	private final Map<Long, Long> lastPingAt = new java.util.concurrent.ConcurrentHashMap<>();
+	private volatile long lastPingSoundAt;
+
 	@Subscribe
 	public void onRpfTilePing(com.forgebingo.raidfinder.ping.RpfTilePing event)
 	{
@@ -615,11 +631,18 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 		{
 			return;
 		}
+		final long now = System.currentTimeMillis();
+		final Long last = lastPingAt.put(event.getMemberId(), now);
+		if (last != null && now - last < 250)
+		{
+			return;
+		}
 		clientThread.invoke(() ->
 		{
 			showPing(event.getMemberId(), event.getPoint());
-			if (config.pingSound())
+			if (config.pingSound() && now - lastPingSoundAt > 400)
 			{
+				lastPingSoundAt = now;
 				client.playSoundEffect(net.runelite.api.SoundEffectID.SMITH_ANVIL_TINK);
 			}
 		});
@@ -644,6 +667,13 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 	public void notifyPlayer(String message)
 	{
 		notifier.notify(message);
+	}
+
+	@Override
+	public String partyPassphrase()
+	{
+		final String p = partyService.isInParty() ? partyService.getPartyPassphrase() : null;
+		return p == null ? "" : p;
 	}
 
 	@Override
@@ -810,6 +840,10 @@ public class ForgeBingoRaidFinderPlugin extends Plugin implements GameBridge
 		if (!isInParty())
 		{
 			board.partyEnded();
+		}
+		else
+		{
+			board.partyMoved(event.getPassphrase());
 		}
 	}
 

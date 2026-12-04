@@ -21,6 +21,7 @@ import net.runelite.client.ui.overlay.OverlayPosition;
 public class PingOverlay extends Overlay
 {
 	private static final long SHOW_MS = 2000;
+	private static final int MAX_PINGS = 20;
 
 	private static final class Ping
 	{
@@ -50,7 +51,14 @@ public class PingOverlay extends Overlay
 	/** Adds a ping. Called on the client thread. */
 	public void add(WorldPoint point, Color color)
 	{
-		pings.add(new Ping(point, color, System.currentTimeMillis()));
+		final long now = System.currentTimeMillis();
+		// Pings only expire while drawn, so tidy up here too and keep the list short.
+		pings.removeIf(p -> now - p.at > SHOW_MS);
+		while (pings.size() >= MAX_PINGS)
+		{
+			pings.remove(0);
+		}
+		pings.add(new Ping(point, color, now));
 	}
 
 	public void clear()
